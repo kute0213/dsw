@@ -28,6 +28,9 @@ export type ShareView = {
   owner: string
   createdAt: number
   messages: ShareMessage[]
+  total?: number
+  hasMore?: boolean
+  nextCursor?: string | null
 }
 
 export const createShare = (sessionId: string, messageIds: string[]): Promise<ShareSummary> =>
@@ -42,8 +45,24 @@ export const revokeShare = async (token: string): Promise<void> => {
   await requestJson<{ ok: boolean }>(`/api/shares/${encodeURIComponent(token)}`, 'DELETE')
 }
 
-export const loadShare = (token: string): Promise<ShareView> =>
-  requestJson<ShareView>(`/api/share/${encodeURIComponent(token)}`, 'GET')
+/** 公开分享页：limit 大于 0 时按 after 游标分段加载 */
+export const loadShare = (
+  token: string,
+  options?: { limit?: number; after?: string | null }
+): Promise<ShareView> => {
+  const params = new URLSearchParams()
+  if (options?.limit) {
+    params.set('limit', String(options.limit))
+  }
+  if (options?.after) {
+    params.set('after', options.after)
+  }
+  const query = params.toString()
+  return requestJson<ShareView>(
+    `/api/share/${encodeURIComponent(token)}${query ? `?${query}` : ''}`,
+    'GET'
+  )
+}
 
 /** 分享页「继续对话」：复制到当前账号，返回新会话 ID */
 export const forkShare = (token: string): Promise<{ sessionId: string }> =>

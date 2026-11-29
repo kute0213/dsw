@@ -172,5 +172,9 @@ INSERT INTO site_settings (k, v) VALUES
     ('api_base_url', 'https://api.deepseek.com'),
     ('announcement', ''),
     ('max_upload_mb', '64'),
-    ('max_sessions_per_user', '0')
+    ('max_sessions_per_user', '0'),
+    ('message_page_size', '10'),
+    ('share_page_size', '20'),
+    ('session_page_size', '20'),
+    ('outline_page_size', '20')
 ON DUPLICATE KEY UPDATE v = v;

@@ -242,6 +242,8 @@ export const zh = {
   shareLoadFailed: '分享不存在或已失效',
   sharePageOwner: '由 {name} 分享',
   shareContinue: '继续对话',
+  shareLoadMore: '加载更多消息',
+  shareLoadingMore: '正在加载…',
   shareContinueFailed: '创建对话失败，请稍后再试',
   shareLoginToContinue: '登录后继续对话',
   shareOpenApp: '打开 DSW',

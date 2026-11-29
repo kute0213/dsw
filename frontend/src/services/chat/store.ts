@@ -13,6 +13,7 @@ import {
   useUploads,
 } from '../attachments.js'
 import { useSettings } from '../settings.js'
+import { useSite } from '../site.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion, truncateFrom } from './branches.js'
 import * as db from './db.js'
 import {
@@ -48,7 +49,18 @@ const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 打开会话时先加载的最近消息数，向上滚动再按同样数量加载更早消息。 */
-const MESSAGE_PAGE_SIZE = 10
+const DEFAULT_MESSAGE_PAGE_SIZE = 10
+/** 服务端对分页条数的保护上限，保持与后台输入一致 */
+const MAX_PAGE_SIZE = 100
+
+/** 读取后台配置的分页条数，缺失或非法时回退到默认值 */
+const pageSize = (value: number | undefined, fallback: number, max: number): number => {
+  const size = Math.floor(Number(value))
+  return Number.isFinite(size) ? Math.min(max, Math.max(1, size)) : fallback
+}
+const messagePageSize = () =>
+  pageSize(useSite.getState().info?.messagePageSize, DEFAULT_MESSAGE_PAGE_SIZE, 50)
+const sessionPageSize = () => pageSize(useSite.getState().info?.sessionPageSize, 20, MAX_PAGE_SIZE)
 /** 安全审核固定开启，所有请求都走扩展模式 */
 const SAFETY_CHECK = { level: 'high' } as const
 /** 服务端判定 file_id 失效后，重新补传并重发的最多次数（不含首次请求） */
@@ -346,7 +358,7 @@ export const initChat = (loggedIn: boolean): Promise<void> => {
   set({ initError: false })
   initTask = (async () => {
     try {
-      const page = await db.loadSessionSummaries()
+      const page = await db.loadSessionSummaries(undefined, sessionPageSize())
       if (epoch === historyEpoch) {
         set({
           ready: true,
@@ -385,7 +397,7 @@ export const loadMoreSessions = (): Promise<void> => {
   set({ loadingMore: true })
   loadMoreTask = (async () => {
     try {
-      const page = await db.loadSessionSummaries(cursor)
+      const page = await db.loadSessionSummaries(cursor, sessionPageSize())
       if (epoch === historyEpoch) {
         set((current) => {
           const seen = new Set(current.sessions.map((session) => session.id))
@@ -459,7 +471,7 @@ const ensureSessionLoaded = (id: string): Promise<void> => {
   sessionLoads.set(id, load)
   load.promise = (async () => {
     try {
-      const stored = await db.loadSession(id, { limit: MESSAGE_PAGE_SIZE })
+      const stored = await db.loadSession(id, { limit: messagePageSize() })
       if (epoch !== historyEpoch || sessionLoads.get(id) !== load) {
         return
       }
@@ -528,7 +540,7 @@ export const loadOlderMessages = (sessionId: string): Promise<void> => {
   const holder: { task?: Promise<void> } = {}
   const task = (async () => {
     try {
-      const older = await db.loadSession(sessionId, { limit: MESSAGE_PAGE_SIZE, before: cursor })
+      const older = await db.loadSession(sessionId, { limit: messagePageSize(), before: cursor })
       if (epoch !== historyEpoch) {
         return
       }
@@ -630,7 +642,7 @@ export const loadNewerMessages = (sessionId: string): Promise<void> => {
   const holder: { task?: Promise<void> } = {}
   const task = (async () => {
     try {
-      const newer = await db.loadSession(sessionId, { limit: MESSAGE_PAGE_SIZE, after: cursor })
+      const newer = await db.loadSession(sessionId, { limit: messagePageSize(), after: cursor })
       if (epoch !== historyEpoch) {
         return
       }
@@ -903,7 +915,7 @@ export const openSession = async (id: string): Promise<void> => {
   }
   const epoch = historyEpoch
   try {
-    const stored = await db.loadSession(id, { limit: MESSAGE_PAGE_SIZE })
+    const stored = await db.loadSession(id, { limit: messagePageSize() })
     if (epoch !== historyEpoch) {
       return
     }
@@ -946,7 +958,7 @@ export const openSession = async (id: string): Promise<void> => {
  */
 export const loadMessageWindow = async (sessionId: string, messageId: string): Promise<void> => {
   const epoch = historyEpoch
-  const stored = await db.loadSession(sessionId, { limit: MESSAGE_PAGE_SIZE, around: messageId })
+  const stored = await db.loadSession(sessionId, { limit: messagePageSize(), around: messageId })
   if (epoch !== historyEpoch || !stored) {
     return
   }

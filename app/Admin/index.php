@@ -189,6 +189,10 @@ if (Request::method() === 'POST') {
                     'price_cache_miss' => (string) max(0, (float) ($_POST['price_cache_miss'] ?? 1)),
                     'price_output' => (string) max(0, (float) ($_POST['price_output'] ?? 4)),
                     'max_context' => (string) max(1, (int) ($_POST['max_context'] ?? 128000)),
+                    'message_page_size' => (string) max(1, min(50, (int) ($_POST['message_page_size'] ?? 10))),
+                    'share_page_size' => (string) max(1, min(100, (int) ($_POST['share_page_size'] ?? 20))),
+                    'session_page_size' => (string) max(1, min(100, (int) ($_POST['session_page_size'] ?? 20))),
+                    'outline_page_size' => (string) max(1, min(100, (int) ($_POST['outline_page_size'] ?? 20))),
                 ];
                 if ($fields['site_name'] === '') {
                     throw new \App\Support\HttpError(t('admin.error.site_name'), 422);

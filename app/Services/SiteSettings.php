@@ -54,6 +54,11 @@ final class SiteSettings
             'priceCacheMiss' => (float) self::get('price_cache_miss', '1'),
             'priceOutput' => (float) self::get('price_output', '4'),
             'maxContext' => (int) self::get('max_context', '128000'),
+            // 分页条数：后台可调，前端按这些值请求，服务端仍会做上下限保护
+            'messagePageSize' => (int) self::get('message_page_size', '10'),
+            'sharePageSize' => (int) self::get('share_page_size', '20'),
+            'sessionPageSize' => (int) self::get('session_page_size', '20'),
+            'outlinePageSize' => (int) self::get('outline_page_size', '20'),
         ];
     }
 }

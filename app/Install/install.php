@@ -143,6 +143,10 @@ if (!$installed && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             'announcement' => '',
             'max_upload_mb' => '64',
             'max_sessions_per_user' => '0',
+            'message_page_size' => '10',
+            'share_page_size' => '20',
+            'session_page_size' => '20',
+            'outline_page_size' => '20',
         ];
         $stmt = $pdo->prepare('INSERT INTO site_settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)');
         foreach ($settings as $key => $value) {

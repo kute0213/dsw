@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-29 (portrait layout, share paging, admin paging settings)
+
+- Fixed the admin sidebar showing only a small block in the top-left on phones: the mobile drawer now uses an explicit `100dvh` height (with a `100vh` fallback) and its navigation fills the screen.
+- Fixed the chat page scrolling horizontally in portrait with a blank strip on the right: the desktop and mobile message scrollers now set `overflow-x: hidden`, while inner code blocks keep their own horizontal scrolling.
+- Share pages now load in segments: `GET /api/share/{token}` accepts `limit` + `after` cursors (20 per segment by default). The public page auto-loads the next segment near the bottom and offers a "Load more messages" fallback; paging requests no longer add extra views, and "Continue chat" still copies the full snapshot.
+- New "Paging and loading" settings group: message, share, session list and outline page sizes are configurable (defaults 10 / 20 / 20 / 20). The front end requests those sizes and the server clamps them.
+- Rebuilt static assets; `index.html` hashes updated.
+
 ## 2026-11-29 (digit weight, sticky admin sidebar, self-hosted font)
 
 - Fixed digits, letters and common symbols looking bold: removed `font-variant-emoji: emoji`, which forced those characters onto the system emoji font, and added a self-hosted Inter Latin subset (`static/site/fonts/inter-latin.woff2`, emitted as `static/media/inter-latin.*.woff2`) ahead of the system fonts, so they render at their real weight while CJK still falls back to system fonts.

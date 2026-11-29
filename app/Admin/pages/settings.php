@@ -27,6 +27,23 @@
             <span><?= e(t('admin.settings.max_sessions')) ?></span>
             <input name="max_sessions_per_user" type="number" min="0" value="<?= e($settings['max_sessions_per_user'] ?? '0') ?>">
         </label>
+        <h3 class="form-group-title"><?= e(t('admin.settings.group.paging')) ?></h3>
+        <label>
+            <span><?= e(t('admin.settings.message_page_size')) ?></span>
+            <input name="message_page_size" type="number" min="1" max="50" value="<?= e($settings['message_page_size'] ?? '10') ?>">
+        </label>
+        <label>
+            <span><?= e(t('admin.settings.share_page_size')) ?></span>
+            <input name="share_page_size" type="number" min="1" max="100" value="<?= e($settings['share_page_size'] ?? '20') ?>">
+        </label>
+        <label>
+            <span><?= e(t('admin.settings.session_page_size')) ?></span>
+            <input name="session_page_size" type="number" min="1" max="100" value="<?= e($settings['session_page_size'] ?? '20') ?>">
+        </label>
+        <label>
+            <span><?= e(t('admin.settings.outline_page_size')) ?></span>
+            <input name="outline_page_size" type="number" min="1" max="100" value="<?= e($settings['outline_page_size'] ?? '20') ?>">
+        </label>
         <h3 class="form-group-title"><?= e(t('admin.settings.group.api')) ?></h3>
         <label>
             <span><?= e(t('admin.settings.api_base')) ?></span>

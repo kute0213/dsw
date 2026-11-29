@@ -254,6 +254,8 @@ export const en = {
   shareLoadFailed: 'This share does not exist or has expired',
   sharePageOwner: 'Shared by {name}',
   shareContinue: 'Continue chat',
+  shareLoadMore: 'Load more messages',
+  shareLoadingMore: 'Loading…',
   shareContinueFailed: 'Failed to create the chat. Please try again later.',
   shareLoginToContinue: 'Log in to continue',
   shareOpenApp: 'Open DSW',

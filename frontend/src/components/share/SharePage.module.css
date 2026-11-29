@@ -126,6 +126,12 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+.loadMore {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
 .actions {
   display: flex;
   justify-content: center;

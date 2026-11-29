@@ -4,11 +4,12 @@ import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import { focusMessage } from '../../services/chat/focus.js'
 import { loadOutline, type OutlineItem } from '../../services/chat/outline.js'
+import { useSite } from '../../services/site.js'
 import type { Session } from '../../services/chat/types.js'
 import styles from './MessageNavigator.module.css'
 
-/** 每次从精简大纲接口读取的条数 */
-const PAGE_SIZE = 20
+/** 每次从精简大纲接口读取的默认条数（可在管理后台调整） */
+const DEFAULT_PAGE_SIZE = 20
 /** 右侧轨道固定显示的短横数量 */
 const MAX_BARS = 7
 /** 相邻短横的基准间距（含点击区高度），屏幕过矮时自动缩小 */
@@ -26,6 +27,11 @@ const PRELOAD_ROUNDS = 5
 export const MessageNavigator = ({ session }: { session: Session }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
+  const configuredPageSize = useSite((state) => state.info?.outlinePageSize)
+  const pageSize =
+    Number.isFinite(configuredPageSize) && configuredPageSize
+      ? Math.min(100, Math.max(1, Math.floor(configuredPageSize)))
+      : DEFAULT_PAGE_SIZE
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const [total, setTotal] = useState(0)
@@ -78,7 +84,7 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
     setItems([])
     setTotal(0)
     setActive(-1)
-    void loadOutline(session.id, { offset: Number.MAX_SAFE_INTEGER, limit: PAGE_SIZE })
+    void loadOutline(session.id, { offset: Number.MAX_SAFE_INTEGER, limit: pageSize })
       .then((page) => {
         if (seq !== requestRef.current) {
           return
@@ -93,7 +99,7 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
     return () => {
       requestRef.current += 1
     }
-  }, [session.id])
+  }, [pageSize, session.id])
 
   const loadWindowAt = useCallback(
     async (index: number, aroundId?: string) => {
@@ -103,12 +109,12 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
       const known = Math.max(totalRef.current, index + 1)
       const offset = Math.max(
         0,
-        Math.min(index - Math.floor(PAGE_SIZE / 2), Math.max(0, known - PAGE_SIZE))
+        Math.min(index - Math.floor(pageSize / 2), Math.max(0, known - pageSize))
       )
       try {
         const page = aroundId
-          ? await loadOutline(session.id, { around: aroundId, limit: PAGE_SIZE })
-          : await loadOutline(session.id, { offset, limit: PAGE_SIZE })
+          ? await loadOutline(session.id, { around: aroundId, limit: pageSize })
+          : await loadOutline(session.id, { offset, limit: pageSize })
         if (seq !== requestRef.current) {
           return
         }
@@ -129,7 +135,7 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
         // 保持当前窗口，不打断阅读
       }
     },
-    [session.id]
+    [pageSize, session.id]
   )
 
   /**
@@ -149,8 +155,8 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
     prependRef.current = panel ? { height: panel.scrollHeight } : null
     const seq = requestRef.current
     try {
-      const offset = Math.max(0, first.index - PAGE_SIZE)
-      const page = await loadOutline(session.id, { offset, limit: PAGE_SIZE })
+      const offset = Math.max(0, first.index - pageSize)
+      const page = await loadOutline(session.id, { offset, limit: pageSize })
       if (seq !== requestRef.current) {
         prependRef.current = null
         return
@@ -169,7 +175,7 @@ export const MessageNavigator = ({ session }: { session: Session }) => {
     } finally {
       earlierRef.current = false
     }
-  }, [session.id])
+  }, [pageSize, session.id])
 
   // 跟随聊天滚动：把当前视口上方的最后一条用户提问标为选中项
   useEffect(() => {

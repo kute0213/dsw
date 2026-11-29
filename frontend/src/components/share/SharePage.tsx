@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { initAuth, useAuth } from '../../services/auth.js'
 import { forkShare, loadShare, type ShareMessage, type ShareView } from '../../services/chat/shares.js'
@@ -26,6 +26,12 @@ const formatSize = (bytes: number) => {
     return `${(bytes / 1024).toFixed(1)} KB`
   }
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** 分享页每段条数：由管理后台配置，缺失时回退 20 */
+const sharePageSize = () => {
+  const size = Math.floor(Number(useSite.getState().info?.sharePageSize))
+  return Number.isFinite(size) ? Math.min(100, Math.max(1, size)) : 20
 }
 
 const UserBlock = ({ message }: { message: ShareMessage }) => {
@@ -70,14 +76,80 @@ export const SharePage = ({ token }: { token: string }) => {
   const [share, setShare] = useState<ShareView | null>(null)
   const [failed, setFailed] = useState(false)
   const [continuing, setContinuing] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const pageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    let cancelled = false
     void loadSite()
     void initAuth()
-    void loadShare(token)
-      .then(setShare)
-      .catch(() => setFailed(true))
+    void loadShare(token, { limit: sharePageSize() })
+      .then((page) => {
+        if (cancelled) {
+          return
+        }
+        setShare(page)
+        setHasMore(Boolean(page.hasMore))
+        setNextCursor(page.nextCursor ?? null)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFailed(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
   }, [token])
+
+  /** 追加下一段消息，按 id 去重，避免重复请求时出现重复内容 */
+  const loadMore = useCallback(async () => {
+    if (!hasMore || !nextCursor || loadingMore) {
+      return
+    }
+    setLoadingMore(true)
+    try {
+      const page = await loadShare(token, { limit: sharePageSize(), after: nextCursor })
+      setShare((prev) => {
+        if (!prev) {
+          return page
+        }
+        const seen = new Set(prev.messages.map((message) => message.id))
+        const merged = [...prev.messages]
+        for (const message of page.messages) {
+          if (!seen.has(message.id)) {
+            seen.add(message.id)
+            merged.push(message)
+          }
+        }
+        return { ...prev, messages: merged }
+      })
+      setHasMore(Boolean(page.hasMore))
+      setNextCursor(page.nextCursor ?? null)
+    } catch {
+      showToast({ key: 'shareLoadFailed', type: 'error' })
+    } finally {
+      setLoadingMore(false)
+    }
+  }, [hasMore, loadingMore, nextCursor, token])
+
+  // 滚动到接近底部时自动加载下一段；同时保留底部按钮作为兜底
+  useEffect(() => {
+    const el = pageRef.current
+    if (!el || !hasMore) {
+      return
+    }
+    const onScroll = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > 240) {
+        return
+      }
+      void loadMore()
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [hasMore, loadMore])
 
   useEffect(() => {
     if (share) {
@@ -106,7 +178,7 @@ export const SharePage = ({ token }: { token: string }) => {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} ref={pageRef}>
       <header className={styles.topbar}>
         <a className={styles.brand} href="/">
           {siteName ?? t('appName')}
@@ -143,6 +215,13 @@ export const SharePage = ({ token }: { token: string }) => {
                 )
               )}
             </div>
+            {hasMore ? (
+              <div className={styles.loadMore}>
+                <Button variant="outlined" disabled={loadingMore} onClick={() => void loadMore()}>
+                  {loadingMore ? t('shareLoadingMore') : t('shareLoadMore')}
+                </Button>
+              </div>
+            ) : null}
             <div className={styles.actions}>
               <Button variant="primary" disabled={continuing} onClick={() => void onContinue()}>
                 {user ? t('shareContinue') : t('shareLoginToContinue')}

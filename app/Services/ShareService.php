@@ -190,8 +190,8 @@ final class ShareService
         $stmt->execute([$token, $userId]);
     }
 
-    /** 公开读取：失效、撤销、过期都按 404 处理，并累加访问次数。 */
-    public static function publicView(string $token): array
+    /** 公开读取：失效、撤销、过期都按 404 处理；limit 大于 0 时按 after 游标分页。 */
+    public static function publicView(string $token, int $limit = 0, string $after = ''): array
     {
         self::ensureTable();
         $stmt = Database::pdo()->prepare(
@@ -208,16 +208,43 @@ final class ShareService
         if ($row['expires_ms'] !== null && (int) $row['expires_ms'] <= $now) {
             throw new HttpError('分享已过期', 404);
         }
-        Database::pdo()
-            ->prepare('UPDATE share_links SET views = views + 1 WHERE token = ?')
-            ->execute([$token]);
+        // 只有首次进入分享页才累加访问量，分页请求不重复计数
+        if ($after === '') {
+            Database::pdo()
+                ->prepare('UPDATE share_links SET views = views + 1 WHERE token = ?')
+                ->execute([$token]);
+        }
         $data = json_decode((string) $row['data'], true);
+        $all = is_array($data['messages'] ?? null) ? array_values($data['messages']) : [];
+        $total = count($all);
+        $messages = $all;
+        $hasMore = false;
+        $nextCursor = null;
+        if ($limit > 0) {
+            $start = 0;
+            if ($after !== '') {
+                foreach ($all as $index => $message) {
+                    if ((string) ($message['id'] ?? '') === $after) {
+                        $start = $index + 1;
+                        break;
+                    }
+                }
+            }
+            $messages = array_slice($all, $start, $limit);
+            $hasMore = $start + count($messages) < $total;
+            if ($hasMore && $messages !== []) {
+                $nextCursor = (string) ($messages[count($messages) - 1]['id'] ?? '');
+            }
+        }
         return [
             'token' => (string) $row['token'],
             'title' => (string) $row['title'],
             'owner' => (string) $row['username'],
             'createdAt' => (int) $row['created_ms'],
-            'messages' => is_array($data['messages'] ?? null) ? $data['messages'] : [],
+            'messages' => $messages,
+            'total' => $total,
+            'hasMore' => $hasMore,
+            'nextCursor' => $nextCursor,
         ];
     }
 

@@ -12,6 +12,11 @@ export type SiteInfo = {
   priceCacheMiss?: number
   priceOutput?: number
   maxContext?: number
+  /** 分页条数：聊天消息、分享消息、会话列表与右侧导航，由管理后台维护 */
+  messagePageSize?: number
+  sharePageSize?: number
+  sessionPageSize?: number
+  outlinePageSize?: number
 }
 
 type SiteState = { info: SiteInfo | null }

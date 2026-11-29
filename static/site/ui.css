@@ -844,7 +844,8 @@ details > summary {
         left: 0;
         z-index: 900;
         width: 272px;
-        height: auto;
+        height: 100vh;
+        height: 100dvh;
         overflow: visible;
         background: var(--bg-soft);
         transform: translateX(-100%);

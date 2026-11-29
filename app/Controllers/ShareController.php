@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Services\ShareService;
+use App\Services\SiteSettings;
 use App\Support\Auth;
 use App\Support\Request;
 use App\Support\Response;
@@ -38,10 +39,13 @@ final class ShareController
         Response::json(['ok' => true]);
     }
 
-    /** 公开读取分享快照，无需登录 */
+    /** 公开读取分享快照，无需登录；支持 limit + after 分段加载 */
     public function show(array $params, Request $request): void
     {
-        Response::json(ShareService::publicView((string) $params['token']));
+        $limit = (int) ($request->query('limit') ?? SiteSettings::get('share_page_size', '20'));
+        $limit = max(1, min(100, $limit));
+        $after = (string) ($request->query('after') ?? '');
+        Response::json(ShareService::publicView((string) $params['token'], $limit, $after));
     }
 
     /** 分享页「继续对话」：复制到当前账号并返回新会话 */
