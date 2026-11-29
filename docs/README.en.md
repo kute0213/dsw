@@ -16,6 +16,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Right-side outline: desktop shows 7 short bars (7 rounds at a time) at the right edge of the message area, 12px from the edge; spacing auto-scales with viewport height (32px normally, 22px minimum). Collapsed and expanded states are the same panel with the same scroll position — collapsing fades out the card background and text while keeping the bars — so every bar aligns one-to-one with its preview row and the highlight/position never resets after collapsing. Hovering fades the card and previews in; leaving fades them out again. Each request loads 20 items from a lightweight outline API; the wheel scrolls the preview list directly (no longer changes the selection), 20 earlier items are prepended automatically when fewer than 5 rounds remain above the list without jumping, and clicking jumps to the message without a highlight animation; the jump loads the window around the target question and always includes the assistant reply that follows it. The outline API returns only question IDs, indexes and previews, never full messages.
 - Scroll to bottom: whenever the view leaves the bottom (scrolling back through history or jumping to an earlier message), a circular button (solid background, thin border, soft shadow, matching the official UI) appears above the composer on the right; clicking it jumps to the bottom and resumes auto-follow, then the button fades away.
 - Branding: the sidebar header shows the project icon (`static/site/favicon.png`) to the left of the site name, truncated together with the name.
+- Self-hosted type: Inter (Latin subset) ships with the project (`static/site/fonts/inter-latin.woff2`, emitted as `static/media/inter-latin.*.woff2` by the front-end build) and is shared by the chat UI and the admin console; CJK still falls back to system fonts. Digits, letters and common symbols render at their real weights instead of being captured by a system emoji font and looking bold. No external CDN is referenced — every asset ships with the project.
 - Sharing: click Share to enter selection mode; every message gets a circular checkbox, user/assistant turns are selected as a pair, and the composer is hidden. Select all / clear all sits left of the selected count, and the action bar stays pinned to the bottom. Share links use `/?share={token}` (also compatible with `/share/{token}`). Revoke links under Settings → Data → My share links.
 - Search: search titles and message bodies; results jump to the matching message window with a short highlight. Sessions missing from the loaded sidebar page are added automatically, and the message window is fetched on demand.
 - Batch management: the slider icon next to "Recent" enters multi-select with batch pinning and deletion.
@@ -28,7 +29,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Favicon: a cute lavender whale (cream belly, black eye with highlight, pink blush) lives at `static/site/favicon.png` / `favicon.ico`. `index.html` declares it, and Nginx / Apache / the PHP entry all send a one-year immutable cache; missing `/favicon.ico` falls back to the static icon.
 - Settings: terms and privacy entries, account panels, token usage (entry only), and share management.
 - Token accounting: monotonic. Token totals only grow; undoing messages, switching branches, deleting chats or deleting users never reduces them (usage is archived before removal).
-- Full admin console: users, user details, roles, status, sessions, shares, site settings, and CSV export. A fixed sidebar holds the tabs; navigation and detail views switch without a full reload.
+- Full admin console: users, user details, roles, status, sessions, shares, site settings, and CSV export. A collapsible sidebar (same width animation as the chat page, state remembered) holds the tabs and stays pinned to the viewport while the page content scrolls; navigation and detail views switch without a full reload. On mobile it becomes an overlay drawer with a mask that closes after navigation.
 - The admin console, installer, 404 page, and docs share the same `static/site/ui.css` design tokens and follow the site language and light/dark preference.
 - Site name is centralized in `app/lang/zh-CN.php` and `app/lang/en-US.php`.
 
@@ -38,7 +39,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 .
 ├── index.php              # Single entry: SPA shell + API routes + install/docs/admin/404 dispatch
 ├── index.html             # Front-end build output
-├── static/                # Front-end build output (css / js / media) + site/ (icons and shared admin styles)
+├── static/                # Front-end build output (css / js / media) + site/ (icons, shared styles, self-hosted fonts)
 ├── .htaccess              # Apache rewrite and security rules
 ├── .gitignore             # Runtime data, deps and temporary archives
 ├── LICENSE                # MIT license

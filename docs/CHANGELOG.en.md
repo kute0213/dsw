@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 (digit weight, sticky admin sidebar, self-hosted font)
+
+- Fixed digits, letters and common symbols looking bold: removed `font-variant-emoji: emoji`, which forced those characters onto the system emoji font, and added a self-hosted Inter Latin subset (`static/site/fonts/inter-latin.woff2`, emitted as `static/media/inter-latin.*.woff2`) ahead of the system fonts, so they render at their real weight while CJK still falls back to system fonts.
+- Sticky admin sidebar: `.side-slot` is now `position: sticky` and fills the viewport height, so long pages scroll only the content area while the navigation stays pinned; small screens keep the overlay drawer.
+- The project references no external CDN; fonts and other static assets ship with the project.
+- Rebuilt static assets; `index.html` hashes updated.
+
 ## 2026-11-28 (fix loading every later message after a jump)
 
 - Fixed jumps to an unloaded position loading every later message in a loop: removed the layout-phase auto load. A newer page now loads only when the user scrolls to the bottom with the wheel or touch; the programmatic scroll from a jump is ignored, and new content is not auto-followed, so it cannot re-trigger itself down to the end.
