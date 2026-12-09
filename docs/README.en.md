@@ -9,7 +9,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Terms of Service: served by the `/docs` page (legacy `/terms` and `/terms.html` redirect to the User Agreement).
 - Guest access: you can open the chat without signing in; sending messages or uploading files prompts you to sign in from Settings, and drafts are kept.
 - API key: entered in Settings and stored **in plain text on the server** (or encrypted if configured); all DeepSeek requests are proxied server-side.
-- Official-like chat experience: streaming replies, deep thinking, web search, branch switching, editing, retries, file uploads, image previews, speech input, and read-aloud. On touch devices Enter inserts a newline instead of sending, while desktop keeps Enter-to-send; opening a chat shows a floating loading dialog.
+- Official-like chat experience: streaming replies, deep thinking, web search, branch switching, editing, retries, file uploads, image previews, speech input, and read-aloud. On touch devices Enter inserts a newline instead of sending, while desktop keeps Enter-to-send; opening a chat switches to it and shows the composer immediately while messages load in the background.
 - Server-side history: chat lists are cursor-paginated, with rename, delete, and clear.
 - Message paging: the latest 10 messages (5 rounds) load first; an earlier page is prefetched as soon as fewer than 5 question rounds remain above the viewport, without waiting for the very top, while keeping your position. After jumping to a middle window (search or outline), the next 10 newer messages load only when you scroll to the bottom yourself (including when the window is shorter than one screen); the jump alone never pulls in everything below.
 - Session URL: selecting a session updates the address bar to `domain/{sessionId}` (for example `/3846415473`) with no full-page reload; refreshing, pasting the URL, or using browser back/forward reopens the same session. Creating a chat, deleting the current session, or importing history returns the address bar to `/`.
@@ -22,7 +22,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Search: search titles and message bodies; results jump to the matching message window with a short highlight. Sessions missing from the loaded sidebar page are added automatically, and the message window is fetched on demand.
 - Batch management: the slider icon next to "Recent" enters multi-select with batch pinning and deletion.
 - Pin sessions: pinned chats stay at the top.
-- Undo a round: a horizontal pill button (icon + "Undo this turn") appears only on user messages, no longer duplicated on assistant replies.
+- Undo a round: a horizontal left-arrow icon button sits beside copy/edit on user messages only, with no text label and no duplicate on assistant replies.
 - Token usage popover: a hollow database icon in the assistant action row opens "This round", listing cache hit, cache miss and output with price, tokens and cost (prices come from the admin site settings), plus "As of this round, context is X% full". Hidden when no usage is recorded.
 - Context viewer: a database icon next to the composer caveat opens a popover with the whole chat's cumulative token breakdown (cache hit / miss / output and total cost) and current context usage. The caveat row keeps a fixed height so the page no longer jumps when the icon appears.
 - Docs: `/docs` renders Markdown files with a collapsible list; Chinese and English versions use the `.md` / `.en.md` naming convention.

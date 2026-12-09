@@ -133,16 +133,13 @@ export const UserMessage = memo(function UserMessage({
                   setEditing(true)
                 }}
               />
-              <button
-                type="button"
-                className={styles.undoButton}
-                aria-label={t('undoRound')}
+              <IconButton
+                icon={<IconUndoOutline16 />}
+                tooltip={t('undoRound')}
+                tooltipPlacement="bottom"
                 disabled={busy}
                 onClick={() => setUndoOpen(true)}
-              >
-                <IconUndoOutline16 />
-                <span>{t('undoRound')}</span>
-              </button>
+              />
             </div>
             <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           </div>

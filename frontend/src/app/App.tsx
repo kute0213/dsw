@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import clsx from 'clsx'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
@@ -15,6 +15,7 @@ import {
   useChatStore,
 } from '../services/chat/store.js'
 import { sessionIdFromPath } from '../services/chat/url.js'
+import type { Session } from '../services/chat/types.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
@@ -85,6 +86,26 @@ const ChatApp = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
+  const activeSummary = useChatStore((state) =>
+    state.activeId === null ? undefined : state.sessions.find((item) => item.id === state.activeId)
+  )
+  // 点开会话后先渲染空会话：标题、消息区与输入框立即出现，消息继续在后台加载
+  const displaySession = useMemo<Session | undefined>(() => {
+    if (session) {
+      return session
+    }
+    if (activeId === null || sessionLoadError) {
+      return undefined
+    }
+    return {
+      id: activeId,
+      title: activeSummary?.title ?? '',
+      createdAt: activeSummary?.createdAt ?? 0,
+      updatedAt: activeSummary?.updatedAt ?? 0,
+      messages: [],
+      rootMessageId: null,
+    }
+  }, [session, activeId, sessionLoadError, activeSummary])
 
   usePreventPageScroll(isMobile)
 
@@ -197,17 +218,9 @@ const ChatApp = () => {
           ) : null}
           <div className={styles.content}>
             {siderCollapsed ? <CollapsedSider /> : null}
-            {!ready || (activeId !== null && !session) ? (
+            {!ready || sessionLoadError ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
-                {ready && activeId !== null && !session && !sessionLoadError ? (
-                  <div className={styles.loadingMask} role="status" aria-live="polite">
-                    <div className={styles.loadingDialog}>
-                      <span className={styles.spinner} aria-hidden />
-                      <span>{t('sessionLoading')}</span>
-                    </div>
-                  </div>
-                ) : null}
                 <div className={styles.loadingState} role="status" aria-live="polite">
                   <span>
                     {(!ready ? initError : sessionLoadError)
@@ -231,9 +244,9 @@ const ChatApp = () => {
                   ) : null}
                 </div>
               </div>
-            ) : session ? (
+            ) : displaySession ? (
               <SessionView
-                session={session}
+                session={displaySession}
                 streaming={streaming}
                 siderCollapsed={siderCollapsed}
               />

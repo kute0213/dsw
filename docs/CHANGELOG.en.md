@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-10 (undo button, session opening, and history export fix)
+
+- The undo button is now a horizontal left-arrow icon with no text label, placed beside copy/edit on user messages only.
+- Opening a session restores the original flow: the session and composer appear immediately while messages keep loading in the background; the floating loading dialog is gone.
+- Fixed history export failing with a corrupted-structure error: exports now always read the full session from the server instead of reusing a local cache that may only contain a paginated window, which previously left parent messages missing and failed branch validation.
+- Updated the README and both documentation languages.
+
 ## 2026-12-09 (unified snowflake IDs, admin path routes, share-style session details)
 
 - Share tokens now use the unified snowflake generator shared with messages and sessions; existing random-token links keep working.
@@ -8,7 +15,7 @@
 - Admin session details now use the same read-only layout as the public share page (user bubble + assistant text) and load in segments via `GET /admin/api/sessions/{id}/messages?limit=&after=` (20 per segment by default, auto-loading near the bottom with a fallback button).
 - The admin sidebar reuses the chat sidebar's brand area and width/drawer motion; clicking a tab or session highlights immediately instead of waiting for the request.
 - Undo is now a horizontal pill shown only on user messages; assistant replies no longer duplicate it.
-- Enter inserts a newline on touch devices (detected with `matchMedia('(hover: none) and (pointer: coarse)')`) while desktop keeps Enter-to-send; opening a chat now shows a floating loading dialog.
+- Enter inserts a newline on touch devices (detected with `matchMedia('(hover: none) and (pointer: coarse)')`) while desktop keeps Enter-to-send.
 - Fixed the page jumping when the usage button next to the composer caveat appears: the row now has a fixed height.
 - Added an APP detection scaffold: the app uses the fixed, unique User-Agent `DSWAppClient/1.0 (DeepSeekWebAPIChat)`, and `/api/site` returns `platform` / `isApp` / `appVersion` from that exact token; the front end exposes `isApp()` without changing the UI yet.
 - Modularized the admin console: the entry only handles routing and data assembly, with write actions, the JSON API, CSV export, and view helpers split into dedicated files; interactions moved to `static/site/admin.js` and admin-only styles to `static/site/admin.css`.

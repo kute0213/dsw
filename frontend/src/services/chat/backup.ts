@@ -1,6 +1,6 @@
 import { formatDate } from '../../utils/format.js'
 import * as db from './db.js'
-import { replaceHistory, useChatStore } from './store.js'
+import { replaceHistory } from './store.js'
 import type { Session, SessionSummary } from './types.js'
 
 export { BackupError } from './history/errors.js'
@@ -31,14 +31,13 @@ export const exportHistory = (
       summaries.push(...page.sessions)
       cursor = page.nextCursor
     } while (cursor)
-    const { sessionCache } = useChatStore.getState()
     const total = summaries.length || 1
     let loaded = 0
     async function* readSessions(): AsyncGenerator<Session> {
       for (const summary of summaries) {
-        const session = Object.hasOwn(sessionCache, summary.id)
-          ? sessionCache[summary.id]
-          : await db.loadSession(summary.id)
+        // 必须读取完整会话：会话缓存里可能只有分页窗口，
+        // 缺失父消息会让归档的分支校验失败并报「结构损坏」。
+        const session = await db.loadSession(summary.id)
         if (!session) {
           throw new Error(`History session disappeared during export: ${summary.id}`)
         }

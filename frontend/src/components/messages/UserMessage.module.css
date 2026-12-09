@@ -70,37 +70,6 @@
   opacity: 1;
 }
 
-/* 撤销本轮：与其他操作并排的横向胶囊按钮，仅出现在用户消息上 */
-.undoButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border: none;
-  border-radius: 4096px;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
-    color var(--ds-transition-duration) var(--ds-ease-in-out);
-}
-
-.undoButton:hover:not(:disabled) {
-  background-color: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.undoButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
 .editor {
   width: 100%;
   box-sizing: border-box;

@@ -586,18 +586,18 @@ export const IconShareOutline16 = () => (
   </svg>
 )
 
-/** 撤销：大回旋 U 型箭头 */
+/** 撤销：横向左箭头，与消息操作区的其他图标保持一致 */
 export const IconUndoOutline16 = () => (
   <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
-      d="M11.5 14V8Q11.5 4.5 8 4.5Q4.5 4.5 4.5 8V10.6"
+      d="M12.6 8H4.2"
       stroke="currentColor"
       strokeWidth={1.3}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
     <path
-      d="M2.4 8.5 4.5 10.6 6.6 8.5"
+      d="M7 4.8 3.8 8 7 11.2"
       stroke="currentColor"
       strokeWidth={1.3}
       strokeLinecap="round"

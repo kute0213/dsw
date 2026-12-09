@@ -81,44 +81,6 @@
   text-align: center;
 }
 
-/* 打开会话时用浮动对话框提示，而不是整页替换 */
-.loadingMask {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-}
-
-.loadingDialog {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 22px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 16px;
-  background-color: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
-}
-
-.spinner {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border: 2px solid var(--dsw-alias-border-l2);
-  border-top-color: var(--dsw-alias-brand-primary);
-  border-radius: 50%;
-  animation: admin-spin 0.8s linear infinite;
-}
-
-@keyframes admin-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media not all and (min-width: 768px) {
   .frame {
     position: fixed;
