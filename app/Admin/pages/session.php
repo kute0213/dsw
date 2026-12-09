@@ -79,8 +79,3 @@ $hasMore = !empty($sessionPage['hasMore']);
         </div>
     </div>
 </div>
-
-<details class="panel">
-    <summary><?= e(t('admin.session.raw_json')) ?></summary>
-    <pre class="json"><?= e(json_encode($session['data'], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '') ?></pre>
-</details>
