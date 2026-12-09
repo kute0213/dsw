@@ -1,0 +1,46 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Admin;
+
+use App\Services\AdminService;
+use App\Services\ShareService;
+use App\Services\SiteSettings;
+use App\Support\HttpError;
+use App\Support\Request;
+use App\Support\Response;
+
+/** 后台 JSON 接口：写操作与会话消息分页。 */
+final class AdminApi
+{
+    public static function handle(array $segments, array $user): never
+    {
+        $resource = (string) ($segments[1] ?? '');
+        if ($resource === 'action' && Request::method() === 'POST') {
+            $body = Request::json();
+            if (!hash_equals((string) $user['csrf_token'], (string) ($body['csrf'] ?? ''))) {
+                Response::error(t('admin.flash.csrf'), 419);
+            }
+            try {
+                Response::json(AdminAction::run((string) ($body['action'] ?? ''), $body, $user));
+            } catch (HttpError $error) {
+                Response::error($error->getMessage(), $error->status);
+            }
+        }
+        if ($resource === 'sessions' && Request::method() === 'GET' && ($segments[3] ?? '') === 'messages') {
+            $session = AdminService::getSession((string) ($segments[2] ?? ''));
+            if ($session === null) {
+                Response::error(t('admin.flash.session_not_found'), 404);
+            }
+            $limit = (int) (Request::query('limit') ?? SiteSettings::get('session_page_size', '20'));
+            $limit = max(1, min(100, $limit));
+            $after = (string) (Request::query('after') ?? '');
+            Response::json(ShareService::page(
+                is_array($session['data'] ?? null) ? $session['data'] : [],
+                $limit,
+                $after
+            ));
+        }
+        Response::error('接口不存在', 404);
+    }
+}

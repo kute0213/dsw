@@ -36,16 +36,10 @@ final class SiteSettings
         self::$cache = null;
     }
 
-    /** APP 端通过 User-Agent 末尾的 DSWApp/{版本} 标记识别，例如 DSWApp/1.0.0。 */
+    /** APP 端通过固定的 User-Agent 标识识别，规则集中在 AppClient。 */
     public static function clientInfo(): array
     {
-        $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
-        $isApp = (bool) preg_match('/DSWApp\/(\d+(?:\.\d+)*)/i', $ua, $match);
-        return [
-            'platform' => $isApp ? 'app' : 'web',
-            'isApp' => $isApp,
-            'appVersion' => $isApp ? $match[1] : null,
-        ];
+        return \App\Support\AppClient::detect();
     }
 
     public static function publicInfo(): array

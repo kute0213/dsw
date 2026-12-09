@@ -17,7 +17,7 @@ export type SiteInfo = {
   sharePageSize?: number
   sessionPageSize?: number
   outlinePageSize?: number
-  /** 客户端识别：APP 端通过 User-Agent 中的 DSWApp/{版本} 标记 */
+  /** 客户端识别：APP 端使用固定 User-Agent 标识 DSWAppClient/1.0 (DeepSeekWebAPIChat) */
   platform?: 'web' | 'app'
   isApp?: boolean
   appVersion?: string | null

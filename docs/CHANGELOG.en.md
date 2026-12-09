@@ -10,7 +10,10 @@
 - Undo is now a horizontal pill shown only on user messages; assistant replies no longer duplicate it.
 - Enter inserts a newline on touch devices (detected with `matchMedia('(hover: none) and (pointer: coarse)')`) while desktop keeps Enter-to-send; opening a chat now shows a floating loading dialog.
 - Fixed the page jumping when the usage button next to the composer caveat appears: the row now has a fixed height.
-- Added an APP detection scaffold: a trailing `DSWApp/{version}` User-Agent marker (for example `DSWApp/1.0.0`) makes `/api/site` return `platform` / `isApp` / `appVersion`, and the front end exposes `isApp()` without changing the UI yet.
+- Added an APP detection scaffold: the app uses the fixed, unique User-Agent `DSWAppClient/1.0 (DeepSeekWebAPIChat)`, and `/api/site` returns `platform` / `isApp` / `appVersion` from that exact token; the front end exposes `isApp()` without changing the UI yet.
+- Modularized the admin console: the entry only handles routing and data assembly, with write actions, the JSON API, CSV export, and view helpers split into dedicated files; interactions moved to `static/site/admin.js` and admin-only styles to `static/site/admin.css`.
+- Grouped admin navigation into Overview / Content / Users / System, with an independently scrolling nav and a fixed account area; the top bar now shows the group, title, and page description, and tables plus mobile layout were tightened.
+- Documentation cleanup: removed the obsolete implementation plan, turned `docs/README.md` into a documentation index instead of a root README copy, and defined the responsibilities and sync rules for the project guide, development standard, changelog, and legal documents.
 - Rebuilt static assets; `index.html` hashes updated.
 
 ## 2026-11-29 (portrait layout, share paging, admin paging settings)

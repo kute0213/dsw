@@ -13,7 +13,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Server-side history: chat lists are cursor-paginated, with rename, delete, and clear.
 - Message paging: the latest 10 messages (5 rounds) load first; an earlier page is prefetched as soon as fewer than 5 question rounds remain above the viewport, without waiting for the very top, while keeping your position. After jumping to a middle window (search or outline), the next 10 newer messages load only when you scroll to the bottom yourself (including when the window is shorter than one screen); the jump alone never pulls in everything below.
 - Session URL: selecting a session updates the address bar to `domain/{sessionId}` (for example `/3846415473`) with no full-page reload; refreshing, pasting the URL, or using browser back/forward reopens the same session. Creating a chat, deleting the current session, or importing history returns the address bar to `/`.
-- APP detection scaffold: the server reads a trailing `DSWApp/{version}` marker in the User-Agent (for example `DSWApp/1.0.0`) and exposes `platform` / `isApp` / `appVersion` via `/api/site`; the front end ships an `isApp()` helper but does not change the UI yet.
+- APP detection scaffold: the app must use the fixed, unique User-Agent `DSWAppClient/1.0 (DeepSeekWebAPIChat)` (as the whole UA or appended to a standard UA). The server matches this exact token and exposes `platform` / `isApp` / `appVersion` via `/api/site`; the front end ships an `isApp()` helper and does not change the UI yet.
 - Right-side outline: desktop shows 7 short bars (7 rounds at a time) at the right edge of the message area, 12px from the edge; spacing auto-scales with viewport height (32px normally, 22px minimum). Collapsed and expanded states are the same panel with the same scroll position — collapsing fades out the card background and text while keeping the bars — so every bar aligns one-to-one with its preview row and the highlight/position never resets after collapsing. Hovering fades the card and previews in; leaving fades them out again. Each request loads 20 items from a lightweight outline API; the wheel scrolls the preview list directly (no longer changes the selection), 20 earlier items are prepended automatically when fewer than 5 rounds remain above the list without jumping, and clicking jumps to the message without a highlight animation; the jump loads the window around the target question and always includes the assistant reply that follows it. The outline API returns only question IDs, indexes and previews, never full messages.
 - Scroll to bottom: whenever the view leaves the bottom (scrolling back through history or jumping to an earlier message), a circular button (solid background, thin border, soft shadow, matching the official UI) appears above the composer on the right; clicking it jumps to the bottom and resumes auto-follow, then the button fades away.
 - Branding: the sidebar header shows the project icon (`static/site/favicon.png`) to the left of the site name, truncated together with the name.
@@ -31,7 +31,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Settings: terms and privacy entries, account panels, token usage (entry only), and share management.
 - Token accounting: monotonic. Token totals only grow; undoing messages, switching branches, deleting chats or deleting users never reduces them (usage is archived before removal).
 - Full admin console: users, user details, roles, status, sessions, shares, site settings, and CSV export. Pages use path routes (`/admin/sessions/{id}`, `/admin/users/{id}`, `/admin/shares`, …) instead of `?page=` parameters, and the sidebar highlights the clicked tab immediately without waiting for the request. A collapsible sidebar (same brand area and width animation as the chat page, state remembered) stays pinned to the viewport while the page content scrolls; navigation and detail views switch without a full reload. On mobile it becomes a full-height overlay drawer with a mask that closes after navigation. All writes go through `/admin/api/action` and feedback is shown as a JSON-driven toast. Session details use the same read-only layout as the public share page and load messages in segments (20 per segment by default, auto-loading near the bottom with a "Load more messages" fallback). Settings groups related fields in one card with small headings, including a "Paging and loading" group for message, share, session list and outline page sizes.
-- The admin console, installer, 404 page, and docs share the same `static/site/ui.css` design tokens and follow the site language and light/dark preference.
+- The installer, 404 page, and docs share the `static/site/ui.css` design tokens; the admin console loads `static/site/admin.css` for its layout, navigation, tables, and forms, with interactions in `static/site/admin.js`. Everything follows the site language and light/dark preference.
 - Site name is centralized in `app/lang/zh-CN.php` and `app/lang/en-US.php`.
 
 ## Directory layout
@@ -109,9 +109,12 @@ cd frontend && pnpm dev
 
 ## Docs
 
-- [Implementation plan](项目实现计划.md)
-- [Changelog](CHANGELOG.md)
-- [Development guidelines](开发规范.md)
+Documents are strictly categorized; `docs/` no longer keeps drafts or temporary plans:
+
+- Project guide: [README (Chinese copy)](README.md), [English README](README.en.md)
+- Development standard: [Development standard (zh)](开发规范.md), [Development standard](开发规范.en.md)
+- Changelog: [Changelog (zh)](CHANGELOG.md), [Changelog](CHANGELOG.en.md)
+- Legal: [Terms of Service (zh)](用户协议.md) / [EN](用户协议.en.md), [Privacy Policy (zh)](隐私政策.md) / [EN](隐私政策.en.md)
 
 ## Admin console
 

@@ -27,6 +27,7 @@
     })();
     </script>
     <link rel="stylesheet" href="/static/site/ui.css?v=<?= (int) @filemtime(dirname(__DIR__, 3) . '/static/site/ui.css') ?>">
+    <link rel="stylesheet" href="/static/site/admin.css?v=<?= (int) @filemtime(dirname(__DIR__, 3) . '/static/site/admin.css') ?>">
 </head>
 <body class="login-body">
 <form class="login-card" method="post" action="/admin/">
