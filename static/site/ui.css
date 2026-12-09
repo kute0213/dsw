@@ -116,7 +116,7 @@ a:hover {
     align-self: flex-start;
     height: 100vh;
     flex-shrink: 0;
-    width: 248px;
+    width: 261px;
     overflow: hidden;
     transition: width 0.24s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -136,20 +136,74 @@ a:hover {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: 248px;
+    width: 261px;
     height: 100%;
-    padding: 16px 12px;
+    padding: 6px 12px 12px;
     overflow-y: auto;
     overscroll-behavior: contain;
     border-right: 1px solid var(--line-soft);
     background: var(--bg-soft);
 }
 
-.side-title {
-    padding: 4px 12px 16px;
+/* 顶部品牌区与聊天页侧边栏保持一致 */
+.side-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 48px;
+    flex-shrink: 0;
+    margin-bottom: 12px;
+    padding: 15px 0 10px 4px;
+}
+
+.side-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--brand);
+}
+
+.side-brand:hover {
+    opacity: 1;
+}
+
+.side-logo {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+.side-brand-text {
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 22px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.side-collapse {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: var(--text-3);
+    cursor: pointer;
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.side-collapse:hover {
+    background: var(--hover);
     color: var(--text);
-    font-size: 16px;
-    font-weight: 500;
 }
 
 .side nav {
@@ -755,6 +809,145 @@ details > summary {
     font-size: 12px;
 }
 
+/* 后台操作反馈：与前端 toast 一致的轻量浮层 */
+.admin-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 1200;
+    max-width: min(90vw, 460px);
+    padding: 10px 18px;
+    border-radius: 4096px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 13px;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: var(--shadow);
+    transform: translateX(-50%);
+}
+
+.admin-toast.error {
+    background: var(--danger);
+    color: #ffffff;
+}
+
+.admin-toast[hidden] {
+    display: none;
+}
+
+/* 会话详情：与分享页一致的只读排版 */
+.session-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-bottom: 16px;
+}
+
+.session-head-main {
+    min-width: 0;
+}
+
+.session-title {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.session-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    color: var(--text-3);
+    font-size: 13px;
+}
+
+.session-head-actions {
+    margin-bottom: 0;
+}
+
+.session-preview-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.session-preview-head h2 {
+    margin: 0;
+}
+
+.share-preview {
+    width: min(100%, 820px);
+    margin: 0 auto;
+}
+
+.sp-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.sp-row {
+    display: flex;
+}
+
+.sp-user {
+    justify-content: flex-end;
+}
+
+.sp-bubble {
+    max-width: 82%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    background: var(--bg-soft);
+}
+
+.sp-text {
+    font-size: 14px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+.sp-assistant-text {
+    line-height: 1.75;
+    color: var(--text);
+}
+
+.sp-file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0 0 4px;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text-2);
+    font-size: 12px;
+}
+
+.sp-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+@media (max-width: 640px) {
+    .sp-bubble {
+        max-width: 90%;
+    }
+
+    .session-title {
+        font-size: 18px;
+    }
+}
+
 /* 登录 */
 .login-body {
     display: grid;
@@ -882,8 +1075,8 @@ details > summary {
         border-right: none;
     }
 
-    .side-title {
-        padding-bottom: 10px;
+    .side-top {
+        padding-top: 12px;
     }
 
     .side-foot {

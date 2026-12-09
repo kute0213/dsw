@@ -2,8 +2,7 @@
 /** @var array $list */
 $base = ['page' => 'users', 'q' => $q];
 ?>
-<form class="toolbar" method="get" action="/admin/">
-    <input type="hidden" name="page" value="users">
+<form class="toolbar" method="get" action="/admin/users">
     <input class="search" name="q" value="<?= e($q) ?>" placeholder="<?= e(t('admin.users.search_placeholder')) ?>">
     <button class="btn" type="submit"><?= e(t('common.search')) ?></button>
     <a class="btn" href="<?= e(admin_url(['page' => 'users', 'export' => 'users', 'q' => $q])) ?>"><?= e(t('common.export_csv')) ?></a>

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-09 (unified snowflake IDs, admin path routes, share-style session details)
+
+- Share tokens now use the unified snowflake generator shared with messages and sessions; existing random-token links keep working.
+- Admin pages use path routes (`/admin/sessions/{id}`, `/admin/users/{id}`, `/admin/shares`, `/admin/settings`, …) instead of `?page=` / `?id=`; legacy links still resolve.
+- Admin writes now go through `POST /admin/api/action` and report success/failure via JSON-driven toasts instead of query-string flash messages; CSRF validation is preserved.
+- Admin session details now use the same read-only layout as the public share page (user bubble + assistant text) and load in segments via `GET /admin/api/sessions/{id}/messages?limit=&after=` (20 per segment by default, auto-loading near the bottom with a fallback button).
+- The admin sidebar reuses the chat sidebar's brand area and width/drawer motion; clicking a tab or session highlights immediately instead of waiting for the request.
+- Undo is now a horizontal pill shown only on user messages; assistant replies no longer duplicate it.
+- Enter inserts a newline on touch devices (detected with `matchMedia('(hover: none) and (pointer: coarse)')`) while desktop keeps Enter-to-send; opening a chat now shows a floating loading dialog.
+- Fixed the page jumping when the usage button next to the composer caveat appears: the row now has a fixed height.
+- Added an APP detection scaffold: a trailing `DSWApp/{version}` User-Agent marker (for example `DSWApp/1.0.0`) makes `/api/site` return `platform` / `isApp` / `appVersion`, and the front end exposes `isApp()` without changing the UI yet.
+- Rebuilt static assets; `index.html` hashes updated.
+
 ## 2026-11-29 (portrait layout, share paging, admin paging settings)
 
 - Fixed the admin sidebar showing only a small block in the top-left on phones: the mobile drawer now uses an explicit `100dvh` height (with a `100vh` fallback) and its navigation fills the screen.

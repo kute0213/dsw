@@ -176,6 +176,9 @@ return [
     'admin.session.content' => '内容摘要',
     'admin.session.attachments' => '附件',
     'admin.session.raw_json' => '原始 JSON',
+    'admin.session.loaded_count' => '已加载 {loaded} / {total} 条',
+    'admin.session.load_more' => '加载更多消息',
+    'admin.session.empty_messages' => '暂无消息',
     'admin.role.user' => '用户',
     'admin.role.assistant' => '助手',
 

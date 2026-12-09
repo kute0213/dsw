@@ -36,6 +36,18 @@ final class SiteSettings
         self::$cache = null;
     }
 
+    /** APP 端通过 User-Agent 末尾的 DSWApp/{版本} 标记识别，例如 DSWApp/1.0.0。 */
+    public static function clientInfo(): array
+    {
+        $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+        $isApp = (bool) preg_match('/DSWApp\/(\d+(?:\.\d+)*)/i', $ua, $match);
+        return [
+            'platform' => $isApp ? 'app' : 'web',
+            'isApp' => $isApp,
+            'appVersion' => $isApp ? $match[1] : null,
+        ];
+    }
+
     public static function publicInfo(): array
     {
         $siteName = self::get('site_name', Lang::siteName());
@@ -59,6 +71,8 @@ final class SiteSettings
             'sharePageSize' => (int) self::get('share_page_size', '20'),
             'sessionPageSize' => (int) self::get('session_page_size', '20'),
             'outlinePageSize' => (int) self::get('outline_page_size', '20'),
+            // 客户端标识：APP 端通过特殊 User-Agent 标记，暂只暴露给前端做后续能力铺垫
+            ...self::clientInfo(),
         ];
     }
 }

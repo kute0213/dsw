@@ -2,8 +2,7 @@
 /** @var array $list */
 $base = ['page' => 'sessions', 'q' => $q];
 ?>
-<form class="toolbar" method="get" action="/admin/">
-    <input type="hidden" name="page" value="sessions">
+<form class="toolbar" method="get" action="/admin/sessions">
     <input class="search" name="q" value="<?= e($q) ?>" placeholder="<?= e(t('admin.sessions.search_placeholder')) ?>">
     <button class="btn" type="submit"><?= e(t('common.search')) ?></button>
 </form>

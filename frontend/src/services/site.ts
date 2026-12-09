@@ -17,6 +17,10 @@ export type SiteInfo = {
   sharePageSize?: number
   sessionPageSize?: number
   outlinePageSize?: number
+  /** 客户端识别：APP 端通过 User-Agent 中的 DSWApp/{版本} 标记 */
+  platform?: 'web' | 'app'
+  isApp?: boolean
+  appVersion?: string | null
 }
 
 type SiteState = { info: SiteInfo | null }
@@ -32,6 +36,9 @@ const embedded = typeof window === 'undefined' ? null : window.__SITE__
 const initialInfo = embedded && typeof embedded.siteName === 'string' ? embedded : null
 
 export const useSite = create<SiteState>(() => ({ info: initialInfo }))
+
+/** 当前是否运行在 APP 容器内，用于后续按端区分能力（暂不改变界面）。 */
+export const isApp = () => useSite.getState().info?.isApp === true
 
 let loading: Promise<void> | null = null
 

@@ -10,6 +10,21 @@ const subscribe = (onChange: () => void) => {
 
 export const useIsMobile = () => useSyncExternalStore(subscribe, () => query.matches)
 
+/** 触屏设备（手机 / 平板）：回车默认换行，不触发发送。 */
+const touchQuery = window.matchMedia('(hover: none) and (pointer: coarse)')
+
+const subscribeTouch = (onChange: () => void) => {
+  // 老版本 Safari 只有 addListener，做一次兼容降级
+  if (typeof touchQuery.addEventListener === 'function') {
+    touchQuery.addEventListener('change', onChange)
+    return () => touchQuery.removeEventListener('change', onChange)
+  }
+  touchQuery.addListener(onChange)
+  return () => touchQuery.removeListener(onChange)
+}
+
+export const useTouchInput = () => useSyncExternalStore(subscribeTouch, () => touchQuery.matches)
+
 const preventPageScroll = (event: TouchEvent) => {
   if (event.touches.length !== 1) {
     return

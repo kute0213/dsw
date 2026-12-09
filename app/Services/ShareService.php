@@ -50,8 +50,8 @@ final class ShareService
         self::$ready = true;
     }
 
-    /** 取当前选中分支的可见消息，并按选中的消息 ID 过滤（含其后的回答）。 */
-    private static function snapshot(array $session, array $messageIds = []): array
+    /** 按当前选中分支把存储的消息还原成展示顺序。 */
+    private static function orderedMessages(array $session): array
     {
         $messages = array_values(array_filter(
             is_array($session['messages'] ?? null) ? $session['messages'] : [],
@@ -59,27 +59,33 @@ final class ShareService
         ));
         // 旧版线性会话没有 rootMessageId，直接按存储顺序输出
         if (!array_key_exists('rootMessageId', $session)) {
-            $ordered = $messages;
-        } else {
-            $byId = [];
-            foreach ($messages as $message) {
-                if (isset($message['id'])) {
-                    $byId[(string) $message['id']] = $message;
-                }
-            }
-            $root = $session['rootMessageId'] ?? null;
-            if (!is_string($root) || $root === '') {
-                $root = isset($messages[0]['id']) ? (string) $messages[0]['id'] : null;
-            }
-            $ordered = [];
-            while ($root !== null && isset($byId[$root])) {
-                $message = $byId[$root];
-                unset($byId[$root]);
-                $ordered[] = $message;
-                $next = $message['selectedChildId'] ?? null;
-                $root = is_string($next) && $next !== '' ? $next : null;
+            return $messages;
+        }
+        $byId = [];
+        foreach ($messages as $message) {
+            if (isset($message['id'])) {
+                $byId[(string) $message['id']] = $message;
             }
         }
+        $root = $session['rootMessageId'] ?? null;
+        if (!is_string($root) || $root === '') {
+            $root = isset($messages[0]['id']) ? (string) $messages[0]['id'] : null;
+        }
+        $ordered = [];
+        while ($root !== null && isset($byId[$root])) {
+            $message = $byId[$root];
+            unset($byId[$root]);
+            $ordered[] = $message;
+            $next = $message['selectedChildId'] ?? null;
+            $root = is_string($next) && $next !== '' ? $next : null;
+        }
+        return $ordered;
+    }
+
+    /** 取当前选中分支的可见消息，并按选中的消息 ID 过滤（含其后的回答）。 */
+    private static function snapshot(array $session, array $messageIds = []): array
+    {
+        $ordered = self::orderedMessages($session);
         $selected = array_fill_keys(array_map('strval', $messageIds), true);
         $path = [];
         $includeNext = false;
@@ -129,6 +135,35 @@ final class ShareService
         return $output;
     }
 
+    /**
+     * 会话消息分页：分享页与后台详情共用同一套「用户气泡 + 回答正文」结构。
+     * limit 为 0 时返回全部消息；after 为上一段最后一条消息的 ID。
+     */
+    public static function page(array $session, int $limit = 0, string $after = ''): array
+    {
+        $all = array_map(
+            static fn (array $message): array => self::publicMessage($message),
+            self::orderedMessages($session)
+        );
+        $total = count($all);
+        if ($limit <= 0) {
+            return ['messages' => $all, 'total' => $total, 'hasMore' => false, 'nextCursor' => null];
+        }
+        $start = 0;
+        if ($after !== '') {
+            foreach ($all as $index => $message) {
+                if ((string) ($message['id'] ?? '') === $after) {
+                    $start = $index + 1;
+                    break;
+                }
+            }
+        }
+        $messages = array_slice($all, $start, $limit);
+        $hasMore = $start + count($messages) < $total;
+        $nextCursor = $hasMore && $messages !== [] ? (string) ($messages[count($messages) - 1]['id'] ?? '') : null;
+        return ['messages' => $messages, 'total' => $total, 'hasMore' => $hasMore, 'nextCursor' => $nextCursor];
+    }
+
     public static function create(string $userId, string $sessionId, array $messageIds = [], int $ttlDays = 0): array
     {
         self::ensureTable();
@@ -146,7 +181,8 @@ final class ShareService
         }
         $title = mb_substr(trim((string) ($session['title'] ?? '')), 0, 200);
         $now = (int) floor(microtime(true) * 1000);
-        $token = bin2hex(random_bytes(16));
+        // 分享口令与消息、会话共用雪花 ID，便于统一识别与排查
+        $token = Snowflake::instance()->nextId();
         $data = json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($data === false) {
             throw new HttpError('分享数据序列化失败', 422);
@@ -215,36 +251,16 @@ final class ShareService
                 ->execute([$token]);
         }
         $data = json_decode((string) $row['data'], true);
-        $all = is_array($data['messages'] ?? null) ? array_values($data['messages']) : [];
-        $total = count($all);
-        $messages = $all;
-        $hasMore = false;
-        $nextCursor = null;
-        if ($limit > 0) {
-            $start = 0;
-            if ($after !== '') {
-                foreach ($all as $index => $message) {
-                    if ((string) ($message['id'] ?? '') === $after) {
-                        $start = $index + 1;
-                        break;
-                    }
-                }
-            }
-            $messages = array_slice($all, $start, $limit);
-            $hasMore = $start + count($messages) < $total;
-            if ($hasMore && $messages !== []) {
-                $nextCursor = (string) ($messages[count($messages) - 1]['id'] ?? '');
-            }
-        }
+        $page = self::page(is_array($data) ? $data : [], $limit, $after);
         return [
             'token' => (string) $row['token'],
             'title' => (string) $row['title'],
             'owner' => (string) $row['username'],
             'createdAt' => (int) $row['created_ms'],
-            'messages' => $messages,
-            'total' => $total,
-            'hasMore' => $hasMore,
-            'nextCursor' => $nextCursor,
+            'messages' => $page['messages'],
+            'total' => $page['total'],
+            'hasMore' => $page['hasMore'],
+            'nextCursor' => $page['nextCursor'],
         ];
     }
 

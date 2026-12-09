@@ -72,13 +72,16 @@
   justify-content: flex-end;
 }
 
+/* 固定高度：用量按钮出现时不再把整页顶起，避免布局跳动 */
 .caveatRow {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   width: 100%;
-  padding: 6px 0;
+  height: 28px;
+  padding: 0;
+  box-sizing: border-box;
 }
 
 .caveat {

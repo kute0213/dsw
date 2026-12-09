@@ -200,6 +200,14 @@ const ChatApp = () => {
             {!ready || (activeId !== null && !session) ? (
               <div className={styles.loadingView}>
                 {isMobile ? <MobileHeader /> : null}
+                {ready && activeId !== null && !session && !sessionLoadError ? (
+                  <div className={styles.loadingMask} role="status" aria-live="polite">
+                    <div className={styles.loadingDialog}>
+                      <span className={styles.spinner} aria-hidden />
+                      <span>{t('sessionLoading')}</span>
+                    </div>
+                  </div>
+                ) : null}
                 <div className={styles.loadingState} role="status" aria-live="polite">
                   <span>
                     {(!ready ? initError : sessionLoadError)

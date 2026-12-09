@@ -167,6 +167,9 @@ return [
     'admin.session.content' => 'Preview',
     'admin.session.attachments' => 'Attachments',
     'admin.session.raw_json' => 'Raw JSON',
+    'admin.session.loaded_count' => '{loaded} of {total} loaded',
+    'admin.session.load_more' => 'Load more messages',
+    'admin.session.empty_messages' => 'No messages',
     'admin.role.user' => 'User',
     'admin.role.assistant' => 'Assistant',
 
