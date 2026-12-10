@@ -4,8 +4,8 @@ ErrorDocument 404 /index.php?_r=/404
 
 # 导入历史与附件上传需要更大的请求体（mod_php 环境）
 <IfModule mod_php.c>
-    php_value post_max_size 128M
-    php_value upload_max_filesize 128M
+    php_value post_max_size 512M
+    php_value upload_max_filesize 512M
     php_value max_execution_time 900
     php_value memory_limit 256M
 </IfModule>

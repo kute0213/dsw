@@ -14,7 +14,22 @@ use PDO;
 final class Schema
 {
     /** 结构版本：新增表或列时递增，触发已安装站点自愈。 */
-    private const VERSION = '2026-12-10.2';
+    private const VERSION = '2026-12-11.1';
+
+    private const DOWNLOAD_EXTENSIONS = [
+        'apk', 'aab', 'ipa', 'exe', 'msi', 'dmg', 'pkg',
+        'zip', '7z', 'rar', 'tar', 'gz', 'tgz',
+        'deb', 'rpm', 'appimage', 'img', 'iso',
+    ];
+
+    private const DEFAULT_PLATFORMS = [
+        ['android', 'Android', 'Android', 10],
+        ['ios', 'iOS', 'iOS', 20],
+        ['windows', 'Windows', 'Windows', 30],
+        ['macos', 'macOS', 'macOS', 40],
+        ['linux', 'Linux', 'Linux', 50],
+        ['other', '其他', 'Other', 60],
+    ];
 
     private static bool $done = false;
 
@@ -31,6 +46,8 @@ final class Schema
         }
 
         $ok = self::createTables($pdo);
+        $ok = self::seedDownloadPlatforms($pdo) && $ok;
+        $ok = self::migrateAppDownloads($pdo) && $ok;
         $ok = self::addColumns($pdo) && $ok;
         $ok = self::ensureCharset($pdo) && $ok;
 
@@ -89,6 +106,132 @@ final class Schema
         }
     }
 
+    /** 首次创建下载分类表时预置常用平台，管理员可在后台增删改。 */
+    private static function seedDownloadPlatforms(PDO $pdo): bool
+    {
+        if (!self::tableExists($pdo, 'download_platforms')) {
+            return false;
+        }
+        try {
+            if ((int) $pdo->query('SELECT COUNT(*) FROM download_platforms')->fetchColumn() > 0) {
+                return true;
+            }
+            $now = (int) floor(microtime(true) * 1000);
+            $insert = $pdo->prepare(
+                'INSERT INTO download_platforms (id, code, name_zh, name_en, sort, created_ms, updated_ms)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            foreach (self::DEFAULT_PLATFORMS as [$code, $nameZh, $nameEn, $sort]) {
+                $insert->execute([Snowflake::instance()->nextId(), $code, $nameZh, $nameEn, $sort, $now, $now]);
+            }
+            return true;
+        } catch (\Throwable $error) {
+            Log::write('schema', '预置下载分类失败：' . $error->getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 把旧版 app_downloads 记录迁移到「平台分类 + 版本」结构。
+     * 安装包同步改名为雪花 ID + 原后缀；旧表保留不删除，便于回滚。
+     */
+    private static function migrateAppDownloads(PDO $pdo): bool
+    {
+        if (!self::tableExists($pdo, 'app_downloads')) {
+            return true;
+        }
+        if (!self::tableExists($pdo, 'download_versions') || !self::tableExists($pdo, 'download_platforms')) {
+            return false;
+        }
+
+        try {
+            $legacy = $pdo->query('SELECT * FROM app_downloads ORDER BY id ASC')->fetchAll();
+        } catch (\Throwable) {
+            return false;
+        }
+        if ($legacy === []) {
+            return true;
+        }
+
+        $platforms = [];
+        foreach ($pdo->query('SELECT id, code FROM download_platforms') as $row) {
+            $platforms[strtolower((string) $row['code'])] = (string) $row['id'];
+        }
+        $fallback = $platforms['other'] ?? reset($platforms);
+        if ($fallback === false || $fallback === '') {
+            return false;
+        }
+
+        $exists = $pdo->prepare('SELECT 1 FROM download_versions WHERE legacy_id = ? LIMIT 1');
+        $insert = $pdo->prepare(
+            'INSERT INTO download_versions
+                (id, legacy_id, platform_id, name_zh, name_en, edition_zh, edition_en, version,
+                 file_name, original_name, size, notes_zh, notes_en, downloads, sort, created_ms, updated_ms)
+             VALUES (?, ?, ?, ?, \'\', \'标准版\', \'Standard Edition\', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+        );
+
+        $dir = APP_ROOT . '/uploads/apps';
+        $ok = true;
+        foreach ($legacy as $row) {
+            $legacyId = (string) $row['id'];
+            $exists->execute([$legacyId]);
+            if ($exists->fetchColumn() !== false) {
+                continue;
+            }
+
+            $oldName = basename((string) $row['file_name']);
+            $oldPath = $dir . '/' . $oldName;
+            if ($oldName === '' || !is_file($oldPath)) {
+                Log::write('schema', '跳过旧下载记录 ' . $legacyId . '：安装包文件不存在');
+                continue;
+            }
+
+            $ext = strtolower((string) pathinfo($oldName, PATHINFO_EXTENSION));
+            if ($ext === '') {
+                $ext = strtolower((string) pathinfo((string) $row['original_name'], PATHINFO_EXTENSION));
+            }
+            if ($ext === '' || !in_array($ext, self::DOWNLOAD_EXTENSIONS, true)) {
+                Log::write('schema', '跳过旧下载记录 ' . $legacyId . '：无法识别安装包后缀');
+                continue;
+            }
+
+            $newId = Snowflake::instance()->nextId();
+            $newName = $newId . '.' . $ext;
+            $newPath = $dir . '/' . $newName;
+            if (!@rename($oldPath, $newPath)) {
+                Log::write('schema', '迁移旧安装包失败：' . $oldName);
+                $ok = false;
+                continue;
+            }
+
+            $createdMs = (int) ($row['created_ms'] ?? 0) ?: (int) floor(microtime(true) * 1000);
+            $updatedMs = (int) ($row['updated_ms'] ?? 0) ?: $createdMs;
+            $platformId = $platforms[strtolower((string) ($row['platform'] ?? 'other'))] ?? $fallback;
+            try {
+                $insert->execute([
+                    $newId,
+                    $legacyId,
+                    $platformId,
+                    (string) $row['name'],
+                    (string) $row['version'],
+                    $newName,
+                    (string) $row['original_name'],
+                    (int) ($row['size'] ?? 0) ?: (int) filesize($newPath),
+                    (string) $row['notes_zh'],
+                    (string) $row['notes_en'],
+                    (int) $row['downloads'],
+                    $createdMs,
+                    $updatedMs,
+                ]);
+            } catch (\Throwable $error) {
+                @rename($newPath, $oldPath);
+                Log::write('schema', '迁移旧下载记录失败：' . $error->getMessage());
+                $ok = false;
+            }
+        }
+        return $ok;
+    }
+
     /**
      * 老版本建表时可能使用 utf8mb3，MySQL 会把 4 字节 emoji 静默存成「?」。
      * 这里把非 utf8mb4 的表统一转为 utf8mb4；转换后不再命中，可安全重复执行。
@@ -123,6 +266,8 @@ final class Schema
             'captchas',
             'admin_logs',
             'site_settings',
+            'download_platforms',
+            'download_versions',
             'app_downloads',
         ];
         $ok = true;

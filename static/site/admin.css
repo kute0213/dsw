@@ -438,6 +438,36 @@ tbody tr:last-child td {
     margin-top: 6px;
 }
 
+.stack-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 320px;
+    white-space: normal;
+}
+
+.stack-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.stack-form label > span {
+    color: var(--text-3);
+    font-size: 13px;
+}
+
+.ai-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.form-hint.error {
+    color: var(--danger);
+}
+
 .flash {
     margin-bottom: 16px;
     padding: 10px 16px;

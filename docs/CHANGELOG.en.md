@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-11 (software downloads rewrite: categories, versions, AI English copy)
+
+- Reworked the download data model: new `download_platforms` (code, bilingual name, order) and `download_versions` (category, bilingual software name, bilingual edition, version, installer metadata, notes, downloads, order) tables. Legacy `app_downloads` rows are migrated automatically on the first database connection, installers are renamed to snowflake ID + original extension, and the old table is kept for rollback.
+- Split the admin console into "Downloads" and "Download categories": categories are configured separately and cannot be deleted while versions remain; versions are grouped by platform with upload, edit, installer replacement, and delete.
+- Rewrote the download dialog: platform categories in the sidebar and versions (Standard, Bundled Runtime, etc.) on the right, with version number, size, download count, and bilingual notes; mobile uses a bottom sheet with horizontal category tabs.
+- Installers are always named "snowflake ID + original extension" under `uploads/apps/`; upload and replacement use multipart `/admin/api/downloads`.
+- Added admin AI: save and verify the current administrator's API key, then use it with DeepSeek to generate the English software name, edition, and notes; results fill the form and remain editable.
+- Raised the upload limit from 128M to 512M across `.htaccess`, `scripts/user.ini`, `scripts/nginx-vhost.conf`, and the docs.
+
 ## 2026-12-10 (APP downloads, charset and Markdown fixes)
 
 - Added APP downloads: a new "APP downloads" admin page uploads installers for each platform with app name, version, platform, bilingual notes, and a custom file name (the extension is kept from the uploaded file). Files live in `uploads/apps/`; the public endpoints are `GET /api/downloads` and `GET /api/downloads/{id}/file`.

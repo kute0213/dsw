@@ -164,6 +164,71 @@
                 }
             });
         });
+        bindAiButtons();
+    }
+
+    /* 后台 AI：使用当前管理员 API Key 生成英文名称、版本类型与说明 */
+    function bindAiButtons() {
+        content.querySelectorAll('[data-ai-generate]').forEach(function (button) {
+            if (button.dataset.aiBound === '1') { return; }
+            button.dataset.aiBound = '1';
+            button.addEventListener('click', function () {
+                var form = button.closest('form');
+                if (!form) { return; }
+                var status = form.querySelector('[data-ai-status]');
+                var idleLabel = button.getAttribute('data-ai-label') || button.textContent;
+                var setStatus = function (message, isError) {
+                    if (!status) { return; }
+                    status.textContent = message || '';
+                    status.className = 'form-hint' + (isError ? ' error' : '');
+                };
+                var payload = { csrf: csrf, action: 'download_ai' };
+                ['platform_id', 'name_zh', 'edition_zh', 'version', 'notes_zh'].forEach(function (name) {
+                    var field = form.elements.namedItem(name);
+                    if (field) { payload[name] = field.value; }
+                });
+
+                button.disabled = true;
+                button.textContent = button.getAttribute('data-ai-busy') || idleLabel;
+                setStatus(button.getAttribute('data-ai-busy') || idleLabel, false);
+
+                fetch('/admin/api/action', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                })
+                    .then(function (response) {
+                        return response.json().catch(function () { return {}; }).then(function (data) {
+                            if (!response.ok) {
+                                var message = data && data.error ? data.error.message : 'HTTP ' + response.status;
+                                throw new Error(message);
+                            }
+                            return data;
+                        });
+                    })
+                    .then(function (data) {
+                        ['name_en', 'edition_en', 'notes_en'].forEach(function (name) {
+                            var field = form.elements.namedItem(name);
+                            var value = data[name === 'name_en' ? 'nameEn' : (name === 'edition_en' ? 'editionEn' : 'notesEn')];
+                            if (field && typeof value === 'string' && value !== '') {
+                                field.value = value;
+                            }
+                        });
+                        setStatus(button.getAttribute('data-ai-done') || '', false);
+                    })
+                    .catch(function (error) {
+                        setStatus(
+                            error.message || button.getAttribute('data-ai-failed') || idleLabel,
+                            true
+                        );
+                    })
+                    .finally(function () {
+                        button.disabled = false;
+                        button.textContent = idleLabel;
+                    });
+            });
+        });
     }
 
     /* ------------------------------------------------------------ 路径路由与局部刷新 */
@@ -181,6 +246,7 @@
         if (path === '/admin/shares') { return 'shares'; }
         if (path === '/admin/settings') { return 'settings'; }
         if (path === '/admin/downloads') { return 'downloads'; }
+        if (path === '/admin/download-platforms') { return 'download_platforms'; }
         return 'dashboard';
     }
 

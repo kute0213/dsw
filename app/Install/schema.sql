@@ -118,21 +118,41 @@ CREATE TABLE IF NOT EXISTS staging_files (
     PRIMARY KEY (user_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS app_downloads (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-    name VARCHAR(128) NOT NULL,
+CREATE TABLE IF NOT EXISTS download_platforms (
+    id BIGINT UNSIGNED NOT NULL,
+    code VARCHAR(32) NOT NULL,
+    name_zh VARCHAR(64) NOT NULL,
+    name_en VARCHAR(64) NOT NULL DEFAULT '',
+    sort INT NOT NULL DEFAULT 0,
+    created_ms BIGINT NOT NULL DEFAULT 0,
+    updated_ms BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_download_platforms_code (code),
+    KEY idx_download_platforms_sort (sort, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS download_versions (
+    id BIGINT UNSIGNED NOT NULL,
+    legacy_id BIGINT UNSIGNED NULL,
+    platform_id BIGINT UNSIGNED NOT NULL,
+    name_zh VARCHAR(128) NOT NULL,
+    name_en VARCHAR(128) NOT NULL DEFAULT '',
+    edition_zh VARCHAR(64) NOT NULL DEFAULT '',
+    edition_en VARCHAR(64) NOT NULL DEFAULT '',
     version VARCHAR(64) NOT NULL DEFAULT '',
-    platform VARCHAR(24) NOT NULL DEFAULT 'other',
-    file_name VARCHAR(255) NOT NULL,
+    file_name VARCHAR(160) NOT NULL,
     original_name VARCHAR(255) NOT NULL DEFAULT '',
     size BIGINT NOT NULL DEFAULT 0,
     notes_zh VARCHAR(500) NOT NULL DEFAULT '',
     notes_en VARCHAR(500) NOT NULL DEFAULT '',
     downloads INT NOT NULL DEFAULT 0,
+    sort INT NOT NULL DEFAULT 0,
     created_ms BIGINT NOT NULL DEFAULT 0,
     updated_ms BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
-    KEY idx_app_downloads_created (created_ms)
+    UNIQUE KEY uk_download_versions_legacy (legacy_id),
+    KEY idx_download_versions_platform (platform_id, sort, id),
+    KEY idx_download_versions_created (created_ms)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS id_sequence (

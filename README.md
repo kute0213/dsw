@@ -30,11 +30,11 @@
 - 联网搜索来源图标：搜索结果里的站点图标统一经 `GET /api/site-icon?url=&page=` 由服务端解析、下载并缓存到 `uploads/cache/site-icons`（相对路径先按来源站点、再按 API 基址解析），30 天服务端缓存 + 浏览器长缓存；缺失时返回占位图，不再出现 `/api/files/{uuid}` 的 404。
 - 站点图标：可爱的浅紫蓝鲸图标（奶油色肚皮、黑眼白高光、粉色腮红）位于 `static/site/favicon.png` / `favicon.ico`，`index.html` 显式声明；Nginx / Apache / PHP 入口三层都做一年 `immutable` 服务端缓存，`/favicon.ico` 缺失时自动回落到静态图标，AI 或浏览器再次访问不会产生 404。
 - 设置中心：新增「用户协议」标签页（用户协议 / 隐私政策入口）；账号页将修改用户名、修改密码改为两个按钮并进入二级面板，退出登录下方新增注销账号；数据管理新增 Token 用量入口（仅保留「查看」入口，不再内嵌预览进度条）、「查看」进入用量二级面板，以及「我的分享链接 → 去管理」。
-- APP 下载：侧边栏「系统设置」上方新增「下载 APP」入口，弹窗沿用设置弹窗的桌面居中 / 移动端底部弹层风格，按平台列出后台配置的安装包；管理后台「APP 下载」页可上传安装包并设置软件名、版本、平台、中英文说明与文件名（扩展名沿用上传文件），文件保存在 `uploads/apps/`，下载走 `GET /api/downloads/{id}/file`。
+- 软件下载中心：侧边栏「系统设置」上方保留「下载 APP」入口，弹窗沿用设置弹窗的桌面居中 / 移动端底部弹层风格；左侧为平台分类（后台可增删改），右侧列出该分类下的版本（标准版、自带内核版等），并显示版本号、大小、下载次数与中英文说明。管理后台拆分为「软件下载」与「下载分类」两个页面：分类独立配置中英文名称、标识与排序，分类下仍有版本时禁止删除；版本按平台分组管理，支持上传、编辑、替换安装包与删除。安装包统一以「雪花 ID + 原后缀」命名，保存在 `uploads/apps/`，下载走 `GET /api/downloads/{id}/file`。后台可用当前管理员账号的 API Key 一键生成英文软件名、英文版本类型与英文说明（Key 可在下载页直接保存并校验）。
 - Token 计量：只增不减。会话 Token 采用历史最大值累加，撤销消息、切换分支、删除会话、删除用户都不会让总量回退；已删除会话与已删除用户的用量会先归档再移除。
 - 交互动画与官方保持一致：侧边栏展开 / 收起宽度过渡、弹窗淡入上浮、菜单缩放、会话项悬浮过渡、批量操作栏滑入、搜索结果与分享页逐条淡入、搜索跳转短暂高亮，并完整适配 `prefers-reduced-motion`。
 - 支持官方格式聊天记录 ZIP 导入（导入即彻底覆盖服务器上的全部会话与附件），导入过程带进度条，并兼容不带索引的旧版归档；导出时始终向服务端读取完整会话（不复用只含分页窗口的本地缓存），再在本地生成 ZIP，避免长会话导出时分支校验失败，全程显示进度，不上传任何数据到第三方。
-- 完整管理后台：用户管理、用户详情（全部字段含明文 API Key、密码哈希、会话与附件统计）、角色 / 状态权限调整、会话查看、分享管理、站点设置、APP 下载管理、CSV 导出；页面切换与详情查看全部局部渲染，不刷新整页，同时把地址栏同步为当前页面。后台页面统一使用路径路由（`/admin/sessions/{id}`、`/admin/users/{id}`、`/admin/shares` 等），不再依赖 `?page=` 参数；侧边栏在点击时立即切换高亮，不等接口返回。左侧导航复用聊天页侧边栏的品牌区与宽度收放动画（可收起、状态记忆），整栏固定在视口内，页面内容滚动时不会跟着滚走；移动端自动变为带遮罩、铺满整屏的覆盖式抽屉，从抽屉进入子页面后自动收起。所有写操作统一提交到 `/admin/api/action`，成功 / 失败提示由 JSON 结果驱动 toast，不再回写页面参数。会话详情使用与公开分享页一致的只读排版，并按段加载消息（默认每段 20 条，滚动到底部自动续载，也可点「加载更多消息」）。设置页把同类配置归入同一张卡片并用小标题分组，新增「分页与加载」分组，可分别调整会话消息、分享消息、会话列表与右侧导航每次加载的条数。后台与文档页会跟随站点设置的语言与明暗主题。
+- 完整管理后台：用户管理、用户详情（全部字段含明文 API Key、密码哈希、会话与附件统计）、角色 / 状态权限调整、会话查看、分享管理、站点设置、软件下载（平台分类、版本、AI 英文生成）、CSV 导出；页面切换与详情查看全部局部渲染，不刷新整页，同时把地址栏同步为当前页面。后台页面统一使用路径路由（`/admin/sessions/{id}`、`/admin/users/{id}`、`/admin/downloads`、`/admin/download-platforms` 等），不再依赖 `?page=` 参数；侧边栏在点击时立即切换高亮，不等接口返回。左侧导航复用聊天页侧边栏的品牌区与宽度收放动画（可收起、状态记忆），整栏固定在视口内，页面内容滚动时不会跟着滚走；移动端自动变为带遮罩、铺满整屏的覆盖式抽屉，从抽屉进入子页面后自动收起。所有写操作统一提交到 `/admin/api/action`，成功 / 失败提示由 JSON 结果驱动 toast，不再回写页面参数；安装包上传与替换走 multipart `/admin/api/downloads`。会话详情使用与公开分享页一致的只读排版，并按段加载消息（默认每段 20 条，滚动到底部自动续载，也可点「加载更多消息」）。设置页把同类配置归入同一张卡片并用小标题分组，新增「分页与加载」分组，可分别调整会话消息、分享消息、会话列表与右侧导航每次加载的条数。后台与文档页会跟随站点设置的语言与明暗主题。
 - 安装向导、404 页与文档页共用 `static/site/ui.css` 的设计令牌与基础组件；管理后台在此基础上单独加载 `static/site/admin.css`，后台布局、导航、表格与表单样式集中在后台模块内，交互集中在 `static/site/admin.js`，不再内联到页面模板。
 - 站点名称集中维护：服务端页面通过语言文件 `app/lang/zh-CN.php` + `app/Support/Lang.php` 读取 **DSW / DeepSeekWebAPIChat**，前端默认名称与数据库默认值同步。
 
@@ -87,7 +87,7 @@
    - 安装程序会自动建库、建表、生成 `uploads/config/config.php` 与 `uploads/config/installed.lock`。
    - 若数据库已存在同名库，请确认使用空库或备份后继续。
 4. 安装完成后访问 `/` 即可直接进入聊天；未登录时发送消息会引导在设置中登录 / 注册。管理员访问 `/admin/` 登录后台。
-5. 导入历史或上传大附件需要更高的 PHP 限制：根目录已不放置 `.user.ini`，示例在 `scripts/user.ini`（复制为站点根目录的 `.user.ini` 即生效）；使用 `scripts/nginx-vhost.conf` 时已通过 `fastcgi_param PHP_VALUE` 设置 128M / 900s，面板站点请在「PHP 配置」中同步，Nginx 还需 `client_max_body_size 128m;`。
+5. 导入历史、上传大附件或软件安装包需要更高的 PHP 限制：根目录已不放置 `.user.ini`，示例在 `scripts/user.ini`（复制为站点根目录的 `.user.ini` 即生效）；使用 `scripts/nginx-vhost.conf` 时已通过 `fastcgi_param PHP_VALUE` 设置 512M / 900s，面板站点请在「PHP 配置」中同步，Nginx 还需 `client_max_body_size 512m;`。
 6. 从旧版本升级：先执行 `sh scripts/cleanup-legacy.sh`，删除根目录遗留的 `database/`、`admin/`、`install/`、`config/` 与 `.user.ini`；最新版本的对应功能都已收进 `app/`。
 7. 已安装站点直接覆盖代码即可升级：首次数据库连接会自动补齐新增表、新增列，并把旧库中非 `utf8mb4` 的表（含表默认规则正常但个别列仍为非 utf8mb4 的情况）转换为 `utf8mb4`（`app/Support/Schema.php`，版本标记写入 `uploads/config/schema.version`）；数据库连接始终强制 `utf8mb4`，即使旧 `config.php` 仍写着 `utf8` 也不会再把 4 字节字符写成「?」。若数据库账号没有 `CREATE` / `ALTER` 权限，请先手动执行一次 `app/Install/schema.sql`，避免旧库缺列导致接口 500。
 8. 首页由 `index.php` 读取构建产物 `index.html` 后注入站点名称与 `window.__SITE__` 再输出，因此默认首页需优先 `index.php`。
@@ -160,8 +160,8 @@ server {
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 1d;
 
-    # ---------- 上传、请求体与超时（导入历史 / 大附件 / 长回复） ----------
-    client_max_body_size   128m;
+    # ---------- 上传、请求体与超时（导入历史 / 大附件 / 安装包 / 长回复） ----------
+    client_max_body_size   512m;
     client_body_timeout    900s;
     send_timeout           900s;
     fastcgi_read_timeout   900s;
@@ -238,7 +238,7 @@ server {
         fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
         fastcgi_param SCRIPT_NAME     $fastcgi_script_name;
         # 根目录不再放 .user.ini，由 Nginx 直接设置 PHP 上传与超时限制
-        fastcgi_param PHP_VALUE "upload_max_filesize=128M\npost_max_size=128M\nmax_execution_time=900\nmax_input_time=900\nmemory_limit=256M";
+        fastcgi_param PHP_VALUE "upload_max_filesize=512M\npost_max_size=512M\nmax_execution_time=900\nmax_input_time=900\nmemory_limit=256M";
         fastcgi_pass unix:/run/php/php8.2-fpm.sock;
         fastcgi_buffering off;          # 流式回复必须关闭缓冲
         fastcgi_request_buffering off;  # 大文件上传边收边转发
@@ -266,7 +266,7 @@ server {
 - **一、伪静态规则**：整段粘贴到面板「伪静态 / 重写」输入框，已包含路由回退、内部目录防护、静态缓存与上传超时；
 - **二、完整 server 块**：适用于可自行编辑站点配置的环境，SSL 由面板接管时用 HTTP 版即可；
 - 站点根目录必须是包含 `index.php` 的项目根，PHP 版本 8.1+，首次访问 `/install` 初始化；
-- 保存后重启 / 重载 Nginx 生效；若面板提示某行不支持，删掉「上传体积与超时」那几行，改在面板的 PHP 配置中设置 128M 与 900s。
+- 保存后重启 / 重载 Nginx 生效；若面板提示某行不支持，删掉「上传体积与超时」那几行，改在面板的 PHP 配置中设置 512M 与 900s。
 
 ## 访问全站 404 排查
 
@@ -321,4 +321,6 @@ cd frontend && pnpm run type && pnpm run build
 
 ## 数据表
 
-`users`（账号与明文 API Key）、`auth_tokens`（登录令牌）、`sessions`（完整官方 Session JSON）、`usage_archives`（已删除会话的 Token / 消息 / 会话数归档，保证总用量不因删除而减少）、`files` / `session_files`（附件原件与引用）、`staging_sessions` / `staging_files`（导入暂存）、`id_sequence`（雪花序列）、`login_attempts`（登录限流）、`captchas`（图形验证码，只存答案摘要）、`admin_logs`（审计）、`site_settings`（站点配置）。
+`users`（账号与明文 API Key）、`auth_tokens`（登录令牌）、`sessions`（完整官方 Session JSON）、`usage_archives`（已删除会话的 Token / 消息 / 会话数归档，保证总用量不因删除而减少）、`files` / `session_files`（附件原件与引用）、`staging_sessions` / `staging_files`（导入暂存）、`download_platforms`（下载平台分类：标识、中英文名称、排序）、`download_versions`（软件版本：所属分类、中英文软件名、中英文版本类型、版本号、安装包信息、说明、下载量、排序）、`id_sequence`（雪花序列）、`login_attempts`（登录限流）、`captchas`（图形验证码，只存答案摘要）、`admin_logs`（审计）、`site_settings`（站点配置）。
+
+`download_platforms` 与 `download_versions` 会在安装后首次连接数据库时由 `app/Support/Schema.php` 自动建表，并预置 Android / iOS / Windows / macOS / Linux / 其他 六个分类；旧版 `app_downloads` 中的记录会在升级时迁移到新表，安装包同步改名为雪花 ID + 原后缀，旧表保留用于回滚。安装包保存在 `uploads/apps/`，下载由 `/api/downloads/{id}/file` 输出。

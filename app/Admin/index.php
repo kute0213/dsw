@@ -6,7 +6,7 @@ use App\Admin\AdminAction;
 use App\Admin\AdminExport;
 use App\Bootstrap;
 use App\Services\AdminService;
-use App\Services\AppDownloadService;
+use App\Services\DownloadService;
 use App\Services\Captcha;
 use App\Services\ShareService;
 use App\Services\SiteSettings;
@@ -116,10 +116,13 @@ switch ($segments[0] ?? '') {
     case 'downloads':
         $page = 'downloads';
         break;
+    case 'download-platforms':
+        $page = 'download_platforms';
+        break;
     default:
         // 兼容旧链接 /admin/?page=session&id=...
         $legacy = (string) ($_GET['page'] ?? '');
-        if (in_array($legacy, ['users', 'user', 'sessions', 'session', 'shares', 'settings', 'downloads'], true)) {
+        if (in_array($legacy, ['users', 'user', 'sessions', 'session', 'shares', 'settings', 'downloads', 'download_platforms'], true)) {
             $page = $legacy;
             $detailId = (string) ($_GET['id'] ?? '');
             $canonical = admin_url([
@@ -178,7 +181,16 @@ switch ($page) {
         $data = ['settings' => SiteSettings::all()];
         break;
     case 'downloads':
-        $data = ['downloads' => AppDownloadService::all()];
+        $data = [
+            'platforms' => DownloadService::platforms(),
+            'versions' => DownloadService::listVersions(),
+        ];
+        break;
+    case 'download_platforms':
+        $data = [
+            'platforms' => DownloadService::platforms(),
+            'counts' => DownloadService::platformCounts(),
+        ];
         break;
 }
 
@@ -191,6 +203,7 @@ $pageMeta = [
     'shares' => ['admin.page.shares', 'admin.page.shares_desc'],
     'settings' => ['admin.page.settings', 'admin.page.settings_desc'],
     'downloads' => ['admin.page.downloads', 'admin.page.downloads_desc'],
+    'download_platforms' => ['admin.page.download_platforms', 'admin.page.download_platforms_desc'],
 ];
 [$titleKey, $descKey] = $pageMeta[$page];
 $title = t($titleKey);

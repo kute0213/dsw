@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace App\Admin;
 
 use App\Services\AdminService;
-use App\Services\AppDownloadService;
+use App\Services\DownloadService;
 use App\Services\ShareService;
 use App\Services\SiteSettings;
 use App\Support\HttpError;
@@ -38,13 +38,26 @@ final class AdminApi
                 Response::error(t('admin.flash.csrf'), 419);
             }
             try {
-                AppDownloadService::create($_POST, $_FILES['file'] ?? null);
+                $action = (string) ($_POST['action'] ?? 'download_version_create');
+                if ($action === 'download_version_update') {
+                    DownloadService::updateVersion(
+                        (string) ($_POST['id'] ?? ''),
+                        $_POST,
+                        $_FILES['file'] ?? null
+                    );
+                    $message = t('admin.flash.download_updated');
+                } elseif ($action === 'download_version_create') {
+                    DownloadService::createVersion($_POST, $_FILES['file'] ?? null);
+                    $message = t('admin.flash.download_uploaded');
+                } else {
+                    Response::error(t('admin.flash.unknown'), 400);
+                }
             } catch (HttpError $error) {
                 Response::error($error->getMessage(), $error->status);
             }
             Response::json([
                 'ok' => true,
-                'message' => t('admin.flash.download_uploaded'),
+                'message' => $message,
                 'redirect' => admin_url(['page' => 'downloads']),
             ]);
         }

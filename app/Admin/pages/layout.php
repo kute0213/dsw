@@ -9,7 +9,7 @@ $navGroups = [
     t('admin.nav.group.overview') => ['dashboard'],
     t('admin.nav.group.content') => ['sessions', 'shares'],
     t('admin.nav.group.users') => ['users'],
-    t('admin.nav.group.system') => ['settings', 'downloads'],
+    t('admin.nav.group.system') => ['settings', 'downloads', 'download_platforms'],
 ];
 $navLabels = [
     'dashboard' => t('admin.nav.dashboard'),
@@ -18,6 +18,7 @@ $navLabels = [
     'shares' => t('admin.nav.shares'),
     'settings' => t('admin.nav.settings'),
     'downloads' => t('admin.nav.downloads'),
+    'download_platforms' => t('admin.nav.download_platforms'),
 ];
 $active = static fn (string $key): bool => $page === $key
     || ($page === 'session' && $key === 'sessions')
@@ -39,6 +40,7 @@ $pageTitles = [
     'shares' => t('admin.page.shares'),
     'settings' => t('admin.page.settings'),
     'downloads' => t('admin.page.downloads'),
+    'download_platforms' => t('admin.page.download_platforms'),
 ];
 $pageDescriptions = [
     'dashboard' => t('admin.page.dashboard_desc'),
@@ -49,6 +51,7 @@ $pageDescriptions = [
     'shares' => t('admin.page.shares_desc'),
     'settings' => t('admin.page.settings_desc'),
     'downloads' => t('admin.page.downloads_desc'),
+    'download_platforms' => t('admin.page.download_platforms_desc'),
 ];
 $pageGroups = [];
 foreach ($navGroups as $groupLabel => $keys) {

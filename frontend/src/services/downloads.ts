@@ -1,19 +1,29 @@
 import { requestJson } from './http.js'
 
-/** 管理后台上传的 APP 安装包；说明保留中英文，由前端按当前语言选择。 */
-export type AppDownload = {
+/** 某个平台分类下的一个软件版本；中英文文案由前端按当前语言选择。 */
+export type DownloadVersion = {
   id: string
-  name: string
+  nameZh: string
+  nameEn: string
+  editionZh: string
+  editionEn: string
   version: string
-  platform: string
-  fileName: string
   size: number
-  notes: string
+  notesZh: string
   notesEn: string
-  createdAt: number
+  downloads: number
 }
 
-export const loadAppDownloads = async (): Promise<AppDownload[]> => {
-  const data = await requestJson<{ items: AppDownload[] }>('/api/downloads', 'GET')
-  return Array.isArray(data.items) ? data.items : []
+/** 下载弹窗侧边栏的平台分类。 */
+export type DownloadPlatform = {
+  id: string
+  code: string
+  nameZh: string
+  nameEn: string
+  versions: DownloadVersion[]
+}
+
+export const loadDownloads = async (): Promise<DownloadPlatform[]> => {
+  const data = await requestJson<{ platforms: DownloadPlatform[] }>('/api/downloads', 'GET')
+  return Array.isArray(data.platforms) ? data.platforms : []
 }

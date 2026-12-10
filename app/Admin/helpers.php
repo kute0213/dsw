@@ -37,6 +37,7 @@ function admin_url(array $params = []): string
         'shares' => '/admin/shares',
         'settings' => '/admin/settings',
         'downloads' => '/admin/downloads',
+        'download_platforms' => '/admin/download-platforms',
         'login' => '/admin/login',
         default => '/admin/',
     };

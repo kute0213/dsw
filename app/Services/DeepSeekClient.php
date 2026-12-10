@@ -91,6 +91,41 @@ final class DeepSeekClient
         return $max > 0 ? $max : 128000;
     }
 
+    /**
+     * 非流式对话，用于后台文案翻译等短任务；要求模型返回 JSON 对象。
+     *
+     * @return array<string, mixed>
+     */
+    public static function chatJson(string $key, array $messages): array
+    {
+        $headers = self::headers($key);
+        $headers[] = 'Content-Type: application/json';
+        $payload = json_encode([
+            'model' => 'deepseek-chat',
+            'messages' => $messages,
+            'temperature' => 0.2,
+            'max_tokens' => 800,
+            'response_format' => ['type' => 'json_object'],
+        ], JSON_UNESCAPED_UNICODE);
+        [$status, $body] = self::request('POST', self::base() . '/chat/completions', $headers, $payload ?: '{}');
+        if ($status < 200 || $status >= 300) {
+            throw new HttpError(self::errorMessage($body, 'AI 生成失败'), $status >= 400 ? $status : 502);
+        }
+
+        $data = json_decode($body, true);
+        $content = is_array($data) ? ($data['choices'][0]['message']['content'] ?? '') : '';
+        if (!is_string($content) || trim($content) === '') {
+            throw new HttpError('AI 未返回有效内容', 502);
+        }
+        $content = trim($content);
+        $content = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $content) ?? $content;
+        $result = json_decode($content, true);
+        if (!is_array($result)) {
+            throw new HttpError('AI 返回内容解析失败', 502);
+        }
+        return $result;
+    }
+
     /** @return array{0:int,1:string} */
     public static function uploadFile(string $key, array $file, ?string $purpose): array
     {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 namespace App\Admin;
 
 use App\Services\AdminService;
-use App\Services\AppDownloadService;
 use App\Services\DeepSeekClient;
+use App\Services\DownloadService;
 use App\Services\ShareService;
 use App\Services\SiteSettings;
 use App\Services\UserService;
@@ -101,12 +101,36 @@ final class AdminAction
                     SiteSettings::set($key, $value);
                 }
                 return $ok(t('admin.flash.settings_saved'), 'settings');
-            case 'download_upload':
+            case 'admin_api_key_save':
+                $apiKey = trim((string) ($input['api_key'] ?? ''));
+                if ($apiKey === '') {
+                    throw new HttpError(t('admin.downloads.api_key_required'), 422);
+                }
+                if (!DeepSeekClient::verifyKey($apiKey)) {
+                    throw new HttpError(t('admin.downloads.api_key_invalid'), 422);
+                }
+                UserService::saveApiKey((string) $user['id'], $apiKey);
+                return $ok(t('admin.flash.admin_api_key_saved'), 'downloads');
+            case 'download_ai':
+                return ['ok' => true] + DownloadService::aiLocalize($user, $input);
+            case 'download_platform_create':
+                DownloadService::createPlatform($input);
+                return $ok(t('admin.flash.download_platform_created'), 'download_platforms');
+            case 'download_platform_update':
+                DownloadService::updatePlatform($id, $input);
+                return $ok(t('admin.flash.download_platform_updated'), 'download_platforms');
+            case 'download_platform_delete':
+                DownloadService::deletePlatform($id);
+                return $ok(t('admin.flash.download_platform_deleted'), 'download_platforms');
+            case 'download_version_create':
                 // 非 JS 表单直接提交到 /admin/downloads 时的兜底
-                AppDownloadService::create($input, $_FILES['file'] ?? null);
+                DownloadService::createVersion($input, $_FILES['file'] ?? null);
                 return $ok(t('admin.flash.download_uploaded'), 'downloads');
-            case 'download_delete':
-                AppDownloadService::delete($id);
+            case 'download_version_update':
+                DownloadService::updateVersion($id, $input, $_FILES['file'] ?? null);
+                return $ok(t('admin.flash.download_updated'), 'downloads');
+            case 'download_version_delete':
+                DownloadService::deleteVersion($id);
                 return $ok(t('admin.flash.download_deleted'), 'downloads');
             case 'settings_fetch_context':
                 $key = trim((string) ($user['api_key'] ?? ''));
