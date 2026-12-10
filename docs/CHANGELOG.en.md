@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-11 (upload progress, download file names, export progress)
+
+- Upload progress: installer uploads in the admin console now use XHR and show a live percentage bar under the form before refreshing locally. Chat attachments also use XHR progress; draft cards, message attachment cards, and image overlays show the live percentage, and queued files start at 0%.
+- Download file names: `download_versions` now has `download_name`. Admins can type the name used for downloads or generate it with AI. The prompt requires a standard ASCII `Product-Version[-Edition][-Platform].ext` format, the extension always follows the uploaded installer, and the file on disk still uses a snowflake ID to avoid conflicts. The download endpoint sends the custom name via `Content-Disposition`, with RFC 5987 encoding for non-ASCII names.
+- Export progress: replaced the staged jumps with one continuous bar. Reading sessions takes 0-60% and writing the ZIP takes 60-100%, monotonic, so the bar never fills once and starts over. ZIP writing reports progress by bytes written.
+- Schema version is now `2026-12-11.2`; installed sites get the `download_name` column on the first database connection and existing rows are backfilled from the original file name.
+
 ## 2026-12-11 (software downloads rewrite: categories, versions, AI English copy)
 
 - Reworked the download data model: new `download_platforms` (code, bilingual name, order) and `download_versions` (category, bilingual software name, bilingual edition, version, installer metadata, notes, downloads, order) tables. Legacy `app_downloads` rows are migrated automatically on the first database connection, installers are renamed to snowflake ID + original extension, and the old table is kept for rollback.

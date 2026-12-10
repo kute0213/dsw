@@ -14,7 +14,7 @@ use PDO;
 final class Schema
 {
     /** 结构版本：新增表或列时递增，触发已安装站点自愈。 */
-    private const VERSION = '2026-12-11.1';
+    private const VERSION = '2026-12-11.2';
 
     private const DOWNLOAD_EXTENSIONS = [
         'apk', 'aab', 'ipa', 'exe', 'msi', 'dmg', 'pkg',
@@ -49,6 +49,7 @@ final class Schema
         $ok = self::seedDownloadPlatforms($pdo) && $ok;
         $ok = self::migrateAppDownloads($pdo) && $ok;
         $ok = self::addColumns($pdo) && $ok;
+        $ok = self::backfillDownloadNames($pdo) && $ok;
         $ok = self::ensureCharset($pdo) && $ok;
 
         if ($ok) {
@@ -233,6 +234,27 @@ final class Schema
     }
 
     /**
+     * 老版本升级后为下载记录补一个可编辑的下载文件名；
+     * 没有原始文件名的记录由 DownloadService 在读取时兜底。
+     */
+    private static function backfillDownloadNames(PDO $pdo): bool
+    {
+        if (!self::tableExists($pdo, 'download_versions')) {
+            return true;
+        }
+        try {
+            $pdo->exec(
+                "UPDATE download_versions
+                 SET download_name = LEFT(original_name, 160)
+                 WHERE download_name = '' AND original_name <> ''"
+            );
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
      * 老版本建表时可能使用 utf8mb3，MySQL 会把 4 字节 emoji 静默存成「?」。
      * 这里把非 utf8mb4 的表统一转为 utf8mb4；转换后不再命中，可安全重复执行。
      */
@@ -356,6 +378,9 @@ final class Schema
                 'revoked' => 'TINYINT NOT NULL DEFAULT 0',
                 'created_ms' => 'BIGINT NOT NULL DEFAULT 0',
                 'expires_ms' => 'BIGINT NULL',
+            ],
+            'download_versions' => [
+                'download_name' => "VARCHAR(160) NOT NULL DEFAULT ''",
             ],
         ];
 

@@ -70,6 +70,24 @@
   animation: spin 0.8s linear infinite;
 }
 
+.progress {
+  position: absolute;
+  right: 12px;
+  bottom: 6px;
+  left: 52px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--dsw-alias-fill-l2);
+  overflow: hidden;
+}
+
+.progress > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dsw-alias-brand-primary);
+  transition: width 0.18s ease;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

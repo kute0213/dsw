@@ -78,6 +78,10 @@ $aiAttrs = ' data-ai-generate'
                     <input name="version" maxlength="64" placeholder="<?= e(t('admin.downloads.version_placeholder')) ?>" required>
                 </label>
                 <label>
+                    <span><?= e(t('admin.downloads.download_name')) ?></span>
+                    <input name="download_name" maxlength="160" placeholder="<?= e(t('admin.downloads.download_name_placeholder')) ?>">
+                </label>
+                <label>
                     <span><?= e(t('admin.downloads.sort')) ?></span>
                     <input name="sort" type="number" value="0">
                 </label>
@@ -94,6 +98,7 @@ $aiAttrs = ' data-ai-generate'
                 <span><?= e(t('admin.downloads.file')) ?></span>
                 <input name="file" type="file" accept="<?= e($accept) ?>" required>
             </label>
+            <p class="form-hint"><?= e(t('admin.downloads.download_name_hint')) ?></p>
             <p class="form-hint"><?= e(t('admin.downloads.hint')) ?></p>
             <div class="ai-row">
                 <button class="btn" type="button"<?= $aiAttrs ?><?= $hasAiKey ? '' : ' disabled' ?>><?= e(t('admin.downloads.ai_generate')) ?></button>
@@ -144,7 +149,10 @@ $aiAttrs = ' data-ai-generate'
                                 · <?= e($version['version']) ?>
                             </div>
                         </td>
-                        <td class="mono key-cell"><?= e($version['file_name']) ?></td>
+                        <td>
+                            <div class="mono key-cell"><?= e($version['download_name']) ?></div>
+                            <div class="muted mono"><?= e($version['file_name']) ?></div>
+                        </td>
                         <td>
                             <?= e(fmt_bytes((int) $version['size'])) ?>
                             <div class="muted"><?= (int) $version['downloads'] ?></div>
@@ -172,6 +180,7 @@ $aiAttrs = ' data-ai-generate'
                                         <label><span><?= e(t('admin.downloads.edition_zh')) ?></span><input name="edition_zh" maxlength="64" value="<?= e($version['edition_zh']) ?>" required></label>
                                         <label><span><?= e(t('admin.downloads.edition_en')) ?></span><input name="edition_en" maxlength="64" value="<?= e($version['edition_en']) ?>"></label>
                                         <label><span><?= e(t('admin.downloads.version')) ?></span><input name="version" maxlength="64" value="<?= e($version['version']) ?>" required></label>
+                                        <label><span><?= e(t('admin.downloads.download_name')) ?></span><input name="download_name" maxlength="160" value="<?= e($version['download_name']) ?>"></label>
                                         <label><span><?= e(t('admin.downloads.sort')) ?></span><input name="sort" type="number" value="<?= (int) $version['sort'] ?>"></label>
                                     </div>
                                     <label><span><?= e(t('admin.downloads.notes_zh')) ?></span><textarea name="notes_zh" rows="2" maxlength="500"><?= e($version['notes_zh']) ?></textarea></label>

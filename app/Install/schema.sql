@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS download_versions (
     edition_en VARCHAR(64) NOT NULL DEFAULT '',
     version VARCHAR(64) NOT NULL DEFAULT '',
     file_name VARCHAR(160) NOT NULL,
+    download_name VARCHAR(160) NOT NULL DEFAULT '',
     original_name VARCHAR(255) NOT NULL DEFAULT '',
     size BIGINT NOT NULL DEFAULT 0,
     notes_zh VARCHAR(500) NOT NULL DEFAULT '',

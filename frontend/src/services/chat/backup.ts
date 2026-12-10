@@ -21,7 +21,17 @@ export const exportHistory = (
   onProgress?: (percent: number) => void
 ): Promise<{ name: string; blob: Blob }> =>
   enqueueBackup(async () => {
-    onProgress?.(1)
+    // 单次进度条：先读取会话（1-60%），再写入 ZIP（60-100%），只增不减。
+    let last = -1
+    const report = (percent: number) => {
+      const value = Math.max(last, Math.min(100, Math.round(percent)))
+      if (value === last) {
+        return
+      }
+      last = value
+      onProgress?.(value)
+    }
+    report(1)
     // 先向服务端取回全部会话摘要，再逐个读取完整聊天记录，最后在浏览器本地打包 ZIP。
     const summaries: SessionSummary[] = []
     let cursor: string | null = null
@@ -31,6 +41,7 @@ export const exportHistory = (
       summaries.push(...page.sessions)
       cursor = page.nextCursor
     } while (cursor)
+    report(2)
     const total = summaries.length || 1
     let loaded = 0
     async function* readSessions(): AsyncGenerator<Session> {
@@ -42,16 +53,15 @@ export const exportHistory = (
           throw new Error(`History session disappeared during export: ${summary.id}`)
         }
         loaded += 1
-        onProgress?.(5 + Math.round((loaded / total) * 85))
+        report(2 + (loaded / total) * 58)
         // 详情读取期间可能重命名，归档标题与开始时的列表保持一致。
         yield { ...session, ...summary }
       }
     }
     const { exportArchive } = await import('./history/exportArchive.js')
-    onProgress?.(92)
     const now = new Date()
-    const blob = await exportArchive(readSessions())
-    onProgress?.(100)
+    const blob = await exportArchive(readSessions(), (ratio) => report(60 + ratio * 40))
+    report(100)
     return { name: backupFileName(now), blob }
   })
 

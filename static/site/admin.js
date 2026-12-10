@@ -105,37 +105,82 @@
     }
     window.adminSubmitForm = submitForm;
 
-    /* 文件上传：multipart 表单不能转成 JSON，直接提交 FormData */
+    /* 文件上传：multipart 表单不能转成 JSON，用 XHR 提交以展示上传进度 */
+    function uploadMeter(form) {
+        var meter = form.querySelector('[data-upload-progress]');
+        if (!meter) {
+            meter = document.createElement('div');
+            meter.className = 'upload-progress';
+            meter.setAttribute('data-upload-progress', '');
+            meter.innerHTML = '<div class="upload-progress-track"><div class="upload-progress-fill"></div></div>'
+                + '<span class="upload-progress-text"></span>';
+            form.appendChild(meter);
+        }
+        return {
+            el: meter,
+            fill: meter.querySelector('.upload-progress-fill'),
+            text: meter.querySelector('.upload-progress-text')
+        };
+    }
+
+    function setUploadMeter(meter, percent, label, isError) {
+        meter.el.hidden = false;
+        meter.el.classList.toggle('error', !!isError);
+        meter.fill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+        meter.text.textContent = label;
+    }
+
     function submitUpload(form) {
         if (busy) { return; }
         busy = true;
         var buttons = form.querySelectorAll('button');
         buttons.forEach(function (button) { button.disabled = true; });
-        fetch('/admin/api/downloads', {
-            method: 'POST',
-            credentials: 'same-origin',
-            body: new FormData(form)
-        })
-            .then(function (response) {
-                return response.json().catch(function () { return {}; }).then(function (data) {
-                    if (!response.ok) {
-                        var message = data && data.error ? data.error.message : 'HTTP ' + response.status;
-                        throw new Error(message);
-                    }
-                    return data;
-                });
-            })
-            .then(function (data) {
-                if (data.message) { toast(data.message, 'ok'); }
+        var meter = uploadMeter(form);
+        setUploadMeter(meter, 0, '0%', false);
+
+        var xhr = new XMLHttpRequest();
+        var finish = function () {
+            busy = false;
+            buttons.forEach(function (button) { button.disabled = false; });
+        };
+        xhr.open('POST', '/admin/api/downloads');
+        xhr.withCredentials = true;
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.upload.onprogress = function (event) {
+            if (!event.lengthComputable || !event.total) { return; }
+            var percent = Math.min(99, Math.round(event.loaded / event.total * 100));
+            setUploadMeter(meter, percent, percent + '%', false);
+        };
+        xhr.upload.onload = function () {
+            setUploadMeter(meter, 99, '99%', false);
+        };
+        xhr.onload = function () {
+            var data = {};
+            try { data = JSON.parse(xhr.responseText || '{}'); } catch (error) { data = {}; }
+            if (xhr.status < 200 || xhr.status >= 300) {
+                var message = data && data.error ? data.error.message : 'HTTP ' + xhr.status;
+                setUploadMeter(meter, 100, message, true);
+                toast(message, 'error');
+                finish();
+                return;
+            }
+            setUploadMeter(meter, 100, '100%', false);
+            if (data.message) { toast(data.message, 'ok'); }
+            finish();
+            setTimeout(function () {
                 navigate(data.redirect || location.pathname, false);
-            })
-            .catch(function (error) {
-                toast(error.message || 'Error', 'error');
-            })
-            .finally(function () {
-                busy = false;
-                buttons.forEach(function (button) { button.disabled = false; });
-            });
+            }, 180);
+        };
+        xhr.onerror = function () {
+            setUploadMeter(meter, 100, '上传失败，请检查网络后重试', true);
+            toast('上传失败，请检查网络后重试', 'error');
+            finish();
+        };
+        xhr.onabort = function () {
+            setUploadMeter(meter, 0, '上传已取消', true);
+            finish();
+        };
+        xhr.send(new FormData(form));
     }
 
     function bindForms() {
@@ -183,10 +228,22 @@
                     status.className = 'form-hint' + (isError ? ' error' : '');
                 };
                 var payload = { csrf: csrf, action: 'download_ai' };
-                ['platform_id', 'name_zh', 'edition_zh', 'version', 'notes_zh'].forEach(function (name) {
+                ['platform_id', 'name_zh', 'edition_zh', 'version', 'notes_zh', 'download_name'].forEach(function (name) {
                     var field = form.elements.namedItem(name);
                     if (field) { payload[name] = field.value; }
                 });
+                // AI 需要知道实际后缀，优先取刚选择的安装包，其次取当前文件名
+                var fileField = form.elements.namedItem('file');
+                var ext = '';
+                if (fileField && fileField.files && fileField.files[0]) {
+                    var uploadedName = fileField.files[0].name;
+                    if (uploadedName.indexOf('.') !== -1) {
+                        ext = uploadedName.split('.').pop().toLowerCase();
+                    }
+                } else if (payload.download_name && payload.download_name.indexOf('.') !== -1) {
+                    ext = payload.download_name.split('.').pop().toLowerCase();
+                }
+                if (ext) { payload.file_ext = ext; }
 
                 button.disabled = true;
                 button.textContent = button.getAttribute('data-ai-busy') || idleLabel;
@@ -208,9 +265,14 @@
                         });
                     })
                     .then(function (data) {
-                        ['name_en', 'edition_en', 'notes_en'].forEach(function (name) {
-                            var field = form.elements.namedItem(name);
-                            var value = data[name === 'name_en' ? 'nameEn' : (name === 'edition_en' ? 'editionEn' : 'notesEn')];
+                        [
+                            ['name_en', 'nameEn'],
+                            ['edition_en', 'editionEn'],
+                            ['notes_en', 'notesEn'],
+                            ['download_name', 'fileName']
+                        ].forEach(function (pair) {
+                            var field = form.elements.namedItem(pair[0]);
+                            var value = data[pair[1]];
                             if (field && typeof value === 'string' && value !== '') {
                                 field.value = value;
                             }

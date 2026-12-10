@@ -15,6 +15,7 @@ export const FileCard = ({
   name,
   size,
   status = 'done',
+  progress,
   error,
   onRetry,
   onRemove,
@@ -23,6 +24,7 @@ export const FileCard = ({
   name: string
   size: number
   status?: 'uploading' | 'done' | 'error'
+  progress?: number
   error?: string
   onRetry?: () => void
   onRemove?: () => void
@@ -34,7 +36,10 @@ export const FileCard = ({
   let description = [ext, formatSize(size)].filter(Boolean).join(' ')
   if (status === 'uploading') {
     icon = <span className={styles.spinner} />
-    description = t('uploadFileStatusUploading')
+    description =
+      progress != null
+        ? t('uploadFileStatusUploadingPercent', { percent: progress })
+        : t('uploadFileStatusUploading')
   } else if (status === 'error') {
     // 不可重试（过大、格式不支持）时保留文件图标并显示原因
     if (onRetry) {
@@ -66,6 +71,11 @@ export const FileCard = ({
         <div className={styles.caption}>{name}</div>
         <div className={styles.subCaption}>{description}</div>
       </div>
+      {status === 'uploading' && progress != null ? (
+        <div className={styles.progress} aria-hidden="true">
+          <div style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+        </div>
+      ) : null}
       {fileLink && <a {...fileLink} aria-label={name} />}
       {onRemove ? (
         <button

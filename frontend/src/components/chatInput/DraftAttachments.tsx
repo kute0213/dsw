@@ -9,7 +9,7 @@ import { FileCard } from '../files/FileCard.js'
 import { useFileView } from '../files/useFileView.js'
 import styles from './ChatInput.module.css'
 
-const UPLOADING: UploadTask = { status: 'uploading' }
+const UPLOADING: UploadTask = { status: 'uploading', progress: 0 }
 
 /** 列表只随草稿附件变化更新；每张卡片独立订阅自己的上传状态。 */
 export const DraftAttachments = memo(function DraftAttachments({
@@ -56,6 +56,7 @@ const AttachmentItem = ({
   // 过大、格式不支持等重试无效的失败只提示原因，需删除后再发送
   const retry = task.status === 'error' && task.retryable ? onRetry : undefined
   const failed = status === 'error'
+  const progress = task.status === 'uploading' ? task.progress : undefined
   const retryLabel = t('uploadRetry', { message: error ?? t('uploadFileStatusFailed') })
   // 「上传失败」只显示重试图标，其余原因写在图片上：可重试时在图标下方，不可重试时贴底
   const showReason = failed && error !== undefined && error !== t('uploadFileStatusFailed')
@@ -66,7 +67,11 @@ const AttachmentItem = ({
       title={error ?? item.file.name}
     >
       {link && status === 'done' ? <a {...link}>{preview}</a> : preview}
-      {status === 'uploading' ? <div className={styles.uploading} /> : null}
+      {status === 'uploading' ? (
+        <div className={styles.uploading}>
+          {progress != null ? <span className={styles.uploadPercent}>{progress}%</span> : null}
+        </div>
+      ) : null}
       {failed && retry ? (
         <Tooltip content={retryLabel}>
           <button type="button" className={styles.failed} aria-label={retryLabel} onClick={retry}>
@@ -94,6 +99,7 @@ const AttachmentItem = ({
       name={item.file.name}
       size={item.file.size}
       status={status}
+      progress={progress}
       link={link}
       error={error}
       onRetry={retry}

@@ -38,6 +38,7 @@ export const MessageFile = ({
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const upload = useUploadState(file)
   const uploading = upload?.status === 'uploading'
+  const progress = upload?.status === 'uploading' ? upload.progress : undefined
   const failed = upload?.status === 'error'
   const retryable = failed && upload.retryable
   const errorText = failed ? t(upload.error.key, upload.error.params) : undefined
@@ -62,6 +63,7 @@ export const MessageFile = ({
           {preview}
           <div className={styles.overlay}>
             <span className={styles.spinner} />
+            {progress != null ? <span className={styles.uploadPercent}>{progress}%</span> : null}
           </div>
         </div>
       )
@@ -128,6 +130,7 @@ export const MessageFile = ({
       name={file.name}
       size={file.size}
       status={uploading ? 'uploading' : failed ? 'error' : 'done'}
+      progress={progress}
       error={errorText}
       onRetry={retry ?? undefined}
       link={link}

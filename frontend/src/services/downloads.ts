@@ -9,6 +9,7 @@ export type DownloadVersion = {
   editionEn: string
   version: string
   size: number
+  fileName: string
   notesZh: string
   notesEn: string
   downloads: number

@@ -124,7 +124,8 @@ const enqueueUpload = (
   file: Blob,
   name: string,
   isImage: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  onProgress: (percent: number) => void
 ) =>
   new Promise<string>((resolve, reject) => {
     queue.push(async () => {
@@ -134,7 +135,7 @@ const enqueueUpload = (
       }
       try {
         const body = file instanceof File ? file : new File([file], name, { type: file.type })
-        resolve((await uploadFile(body, getUploadPurpose(name, isImage), signal)).id)
+        resolve((await uploadFile(body, getUploadPurpose(name, isImage), signal, onProgress)).id)
       } catch (error) {
         reject(error)
       }
@@ -148,7 +149,7 @@ const enqueueUpload = (
  * 任务只在内存里，历史附件补传未完成时，刷新后会在下次请求前重新上传。
  */
 export type UploadTask =
-  | { status: 'uploading' }
+  | { status: 'uploading'; progress: number }
   | { status: 'done'; serverId: string }
   | { status: 'error'; error: TranslationMessage; retryable: boolean }
 
@@ -177,8 +178,17 @@ export const uploadAttachment = (
     return current.promise
   }
   const controller = new AbortController()
-  setTask(id, { status: 'uploading' })
-  const promise = enqueueUpload(blob, name, isImage, controller.signal)
+  setTask(id, { status: 'uploading', progress: 0 })
+  let lastProgress = -1
+  const onProgress = (percent: number) => {
+    const value = Math.max(lastProgress, Math.max(0, Math.min(99, Math.round(percent))))
+    if (value === lastProgress) {
+      return
+    }
+    lastProgress = value
+    setTask(id, { status: 'uploading', progress: value })
+  }
+  const promise = enqueueUpload(blob, name, isImage, controller.signal, onProgress)
     .then((serverId) => {
       setTask(id, { status: 'done', serverId })
       return serverId

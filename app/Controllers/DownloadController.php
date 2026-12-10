@@ -32,12 +32,21 @@ final class DownloadController
 
         DownloadService::recordDownload($id);
 
-        $name = (string) $row['file_name'];
+        $name = str_replace(["\r", "\n"], '', DownloadService::downloadName($row));
+        if ($name === '') {
+            $name = (string) $row['file_name'];
+        }
+        // 非 ASCII 文件名走 RFC 5987；ASCII 回退值仅用于不支持 filename* 的旧客户端
+        $fallback = preg_replace('/[^\x20-\x7E]/', '_', $name) ?? '';
+        $fallback = str_replace(['"', '\\'], '_', $fallback);
+        if (trim($fallback) === '') {
+            $fallback = (string) $row['file_name'];
+        }
         header('Content-Type: application/octet-stream');
         header('Content-Length: ' . (string) filesize($path));
         header(sprintf(
             'Content-Disposition: attachment; filename="%s"; filename*=UTF-8\'\'%s',
-            $name,
+            $fallback,
             rawurlencode($name)
         ));
         header('X-Content-Type-Options: nosniff');

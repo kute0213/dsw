@@ -189,6 +189,11 @@ const VersionItem = ({
           <span>{t('downloadCount', { count: version.downloads })}</span>
         </div>
         {notes ? <div className={styles.notes}>{notes}</div> : null}
+        {version.fileName ? (
+          <div className={styles.fileName} title={version.fileName}>
+            {version.fileName}
+          </div>
+        ) : null}
       </div>
       <a
         className={styles.downloadButton}

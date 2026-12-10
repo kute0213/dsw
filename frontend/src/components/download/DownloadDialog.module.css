@@ -156,6 +156,17 @@
   overflow-wrap: anywhere;
 }
 
+.fileName {
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .downloadButton {
   display: inline-flex;
   flex-shrink: 0;

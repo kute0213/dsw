@@ -1,5 +1,5 @@
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
-import { ApiError, request } from '../http.js'
+import { ApiError, request, uploadForm } from '../http.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
 import type {
@@ -40,19 +40,15 @@ const readErrorResponse = async (response: Response): Promise<ApiError> => {
 export const uploadFile = async (
   file: File,
   purpose: FilePurpose | null,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onProgress?: (percent: number) => void
 ): Promise<FileObject> => {
   const form = new FormData()
   if (purpose) {
     form.append('purpose', purpose)
   }
   form.append('file', purpose === null ? await resizeUploadImage(file, signal) : file)
-  const response = await request(`${BASE_URL}/files`, {
-    method: 'POST',
-    body: form,
-    signal,
-  })
-  return (await response.json()) as FileObject
+  return uploadForm<FileObject>(`${BASE_URL}/files`, form, { signal, onProgress })
 }
 
 /**

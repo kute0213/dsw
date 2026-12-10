@@ -144,3 +144,100 @@ export const requestJson = async <T>(url: string, method: string, body?: unknown
   }
   return (await response.json()) as T
 }
+
+type UploadResponse = { status: number; text: string; contentType: string }
+
+/** XHR 才能读取上传进度；fetch 没有 upload progress。 */
+const sendForm = (
+  url: string,
+  form: FormData,
+  onProgress?: (percent: number) => void,
+  signal?: AbortSignal
+): Promise<UploadResponse> =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      return
+    }
+    const xhr = new XMLHttpRequest()
+    const abort = () => xhr.abort()
+    const cleanup = () => signal?.removeEventListener('abort', abort)
+    xhr.open('POST', url)
+    xhr.withCredentials = true
+    if (csrfToken) {
+      xhr.setRequestHeader('X-CSRF-Token', csrfToken)
+    }
+    // 浏览器自行设置 multipart boundary，不能手动设置 Content-Type
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable || event.total <= 0) {
+        return
+      }
+      onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)))
+    }
+    xhr.onload = () => {
+      cleanup()
+      resolve({
+        status: xhr.status,
+        text: xhr.responseText,
+        contentType: xhr.getResponseHeader('Content-Type') ?? '',
+      })
+    }
+    xhr.onerror = () => {
+      cleanup()
+      reject(new ApiError('network', 'Network error'))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'))
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    xhr.send(form)
+  })
+
+/**
+ * multipart 上传并解析 JSON：与 request 一致支持 `/index.php?_r=` 回退，
+ * 同时通过 XHR 上报浏览器到服务端的上传百分比。
+ */
+export const uploadForm = async <T>(
+  url: string,
+  form: FormData,
+  options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {}
+): Promise<T> => {
+  const target = queryRoute && isApiPath(url) ? queryRouteUrl(url) : url
+  let result = await sendForm(target, form, options.onProgress, options.signal)
+  if (
+    !queryRoute &&
+    isApiPath(url) &&
+    (result.status === 404 ||
+      (result.status >= 200 && result.status < 300 && result.contentType.includes('text/html')))
+  ) {
+    result = await sendForm(queryRouteUrl(url), form, options.onProgress, options.signal)
+    if (
+      result.status >= 200 &&
+      result.status < 300 &&
+      !result.contentType.includes('text/html')
+    ) {
+      queryRoute = true
+    }
+  }
+  if (result.status < 200 || result.status >= 300) {
+    if (result.status === 401) {
+      unauthorizedHandler?.()
+    }
+    throw await readErrorResponse(
+      new Response(result.text, {
+        status: result.status,
+        headers: { 'Content-Type': result.contentType },
+      })
+    )
+  }
+  options.onProgress?.(100)
+  if (!result.contentType.includes('application/json')) {
+    throw new ApiError('protocol', { key: 'apiRouteMissing', params: { status: result.status } })
+  }
+  try {
+    return JSON.parse(result.text) as T
+  } catch {
+    throw new ApiError('protocol', 'Invalid JSON response')
+  }
+}

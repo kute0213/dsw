@@ -121,6 +121,7 @@ final class DownloadService
         $platform = self::requirePlatform((string) ($input['platform_id'] ?? ''));
         $data = self::versionInput($input);
         $upload = self::receiveUpload($file);
+        $downloadName = self::resolveDownloadName($input, $data, $upload['ext']);
 
         $id = Snowflake::instance()->nextId();
         $fileName = $id . '.' . $upload['ext'];
@@ -136,13 +137,13 @@ final class DownloadService
             $stmt = Database::pdo()->prepare(
                 'INSERT INTO download_versions
                     (id, platform_id, name_zh, name_en, edition_zh, edition_en, version,
-                     file_name, original_name, size, notes_zh, notes_en, downloads, sort, created_ms, updated_ms)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
+                     file_name, download_name, original_name, size, notes_zh, notes_en, downloads, sort, created_ms, updated_ms)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)'
             );
             $stmt->execute([
                 $id, (string) $platform['id'], $data['name_zh'], $data['name_en'],
                 $data['edition_zh'], $data['edition_en'], $data['version'],
-                $fileName, $upload['original'], (int) filesize($path),
+                $fileName, $downloadName, $upload['original'], (int) filesize($path),
                 $data['notes_zh'], $data['notes_en'], $data['sort'], $now, $now,
             ]);
         } catch (\Throwable $error) {
@@ -164,6 +165,7 @@ final class DownloadService
         $fileName = (string) $row['file_name'];
         $originalName = (string) $row['original_name'];
         $size = (int) $row['size'];
+        $ext = strtolower((string) pathinfo($fileName, PATHINFO_EXTENSION));
 
         $upload = self::optionalUpload($file);
         if ($upload !== null) {
@@ -177,20 +179,23 @@ final class DownloadService
             $fileName = $newFileName;
             $originalName = $upload['original'];
             $size = (int) filesize($newPath);
+            $ext = $upload['ext'];
             if ($oldPath !== $newPath && is_file($oldPath)) {
                 @unlink($oldPath);
             }
         }
 
+        $downloadName = self::resolveDownloadName($input, $data, $ext);
+
         $stmt = Database::pdo()->prepare(
             'UPDATE download_versions SET platform_id = ?, name_zh = ?, name_en = ?, edition_zh = ?, edition_en = ?,
-                    version = ?, file_name = ?, original_name = ?, size = ?, notes_zh = ?, notes_en = ?,
+                    version = ?, file_name = ?, download_name = ?, original_name = ?, size = ?, notes_zh = ?, notes_en = ?,
                     sort = ?, updated_ms = ? WHERE id = ?'
         );
         $stmt->execute([
             (string) $platform['id'], $data['name_zh'], $data['name_en'],
             $data['edition_zh'], $data['edition_en'], $data['version'],
-            $fileName, $originalName, $size, $data['notes_zh'], $data['notes_en'],
+            $fileName, $downloadName, $originalName, $size, $data['notes_zh'], $data['notes_en'],
             $data['sort'], self::now(), $id,
         ]);
     }
@@ -233,6 +238,7 @@ final class DownloadService
                 'editionEn' => (string) $version['edition_en'],
                 'version' => (string) $version['version'],
                 'size' => (int) $version['size'],
+                'fileName' => self::downloadName($version),
                 'notesZh' => (string) $version['notes_zh'],
                 'notesEn' => (string) $version['notes_en'],
                 'downloads' => (int) $version['downloads'],
@@ -275,6 +281,15 @@ final class DownloadService
         $editionZh = trim((string) ($input['edition_zh'] ?? ''));
         $version = trim((string) ($input['version'] ?? ''));
         $notesZh = trim((string) ($input['notes_zh'] ?? ''));
+        $fileName = trim((string) ($input['download_name'] ?? ''));
+
+        $ext = strtolower(trim((string) ($input['file_ext'] ?? '')));
+        if (!in_array($ext, self::EXTENSIONS, true)) {
+            $ext = strtolower((string) pathinfo($fileName, PATHINFO_EXTENSION));
+        }
+        if (!in_array($ext, self::EXTENSIONS, true)) {
+            $ext = '';
+        }
 
         $detail = json_encode([
             'platform' => $platform !== null ? $platform['name_zh'] : '',
@@ -282,21 +297,29 @@ final class DownloadService
             'edition_zh' => $editionZh,
             'version' => $version,
             'notes_zh' => $notesZh,
+            'current_file_name' => $fileName,
+            'file_extension' => $ext !== '' ? $ext : 'unknown',
         ], JSON_UNESCAPED_UNICODE);
 
         $result = DeepSeekClient::chatJson($key, [
             [
                 'role' => 'system',
-                'content' => '你是软件发布页的本地化助手。把中文软件信息翻译为自然、专业的英文。'
-                    . '只输出 JSON 对象，不要输出 Markdown 或额外说明。',
+                'content' => '你是软件发布页的本地化与文件命名助手。把中文软件信息翻译为自然、专业的英文，'
+                    . '并生成规范的安装包文件名。只输出 JSON 对象，不要输出 Markdown 或额外说明。',
             ],
             [
                 'role' => 'user',
-                'content' => '请根据以下软件信息生成英文版本：' . $detail . "\n"
-                    . '输出 JSON，且只包含这三个字段：'
+                'content' => '请根据以下软件信息生成英文版本与下载文件名：' . $detail . "\n"
+                    . "文件名规范：\n"
+                    . "- 仅使用 ASCII 字母、数字、点（.）和短横线（-），不得包含空格、中文、路径、引号、冒号、斜杠等字符；\n"
+                    . "- 采用 ProductName-Version[-Edition][-Platform].ext 形式，包含软件名与版本号；\n"
+                    . '- 必须保留 file_extension 给出的扩展名；若 file_extension 为 unknown，则不要添加扩展名；\n'
+                    . "- 最长 100 个字符，保留品牌原有大小写。\n"
+                    . '输出 JSON，且只包含这四个字段：'
                     . '{"name_en":"软件英文名（保留品牌名，不要添加版本号）",'
                     . '"edition_en":"版本类型英文，例如 Standard Edition、Bundled Runtime Edition",'
-                    . '"notes_en":"说明的英文翻译，没有说明时为空字符串"}',
+                    . '"notes_en":"说明的英文翻译，没有说明时为空字符串",'
+                    . '"file_name":"规范文件名，包含 file_extension 指定的扩展名"}',
             ],
         ]);
 
@@ -304,6 +327,7 @@ final class DownloadService
             'nameEn' => mb_substr(trim((string) ($result['name_en'] ?? '')), 0, 128),
             'editionEn' => mb_substr(trim((string) ($result['edition_en'] ?? '')), 0, 64),
             'notesEn' => mb_substr(trim((string) ($result['notes_en'] ?? '')), 0, 500),
+            'fileName' => self::sanitizeFileName((string) ($result['file_name'] ?? ''), 160),
         ];
     }
 
@@ -429,6 +453,56 @@ final class DownloadService
         return APP_ROOT . self::DIR . '/' . $fileName;
     }
 
+    /** 下载时展示的文件名：优先自定义名称，其次原始文件名，最后磁盘文件名。 */
+    public static function downloadName(array $row): string
+    {
+        $name = trim((string) ($row['download_name'] ?? ''));
+        if ($name === '') {
+            $name = trim((string) ($row['original_name'] ?? ''));
+        }
+        if ($name === '') {
+            $name = (string) ($row['file_name'] ?? '');
+        }
+        return $name;
+    }
+
+    /** 按实际扩展名规范化自定义文件名；留空时生成「软件名-版本号.扩展名」。 */
+    private static function resolveDownloadName(array $input, array $data, string $ext): string
+    {
+        $ext = strtolower($ext);
+        $raw = trim((string) ($input['download_name'] ?? ''));
+        $base = '';
+        if ($raw !== '') {
+            $raw = basename(str_replace('\\', '/', $raw));
+            $given = strtolower((string) pathinfo($raw, PATHINFO_EXTENSION));
+            if ($given !== '' && ($given === $ext || in_array($given, self::EXTENSIONS, true))) {
+                $raw = substr($raw, 0, -(strlen($given) + 1));
+            }
+            $base = self::sanitizeFileName($raw, 150);
+        }
+        if ($base === '') {
+            $base = self::sanitizeFileName(
+                ($data['name_en'] !== '' ? $data['name_en'] : $data['name_zh']) . '-' . $data['version'],
+                150
+            );
+        }
+        if ($base === '') {
+            $base = 'package';
+        }
+        return $base . '.' . $ext;
+    }
+
+    /** 文件名清洗：去掉路径与非法字符，空白转短横线，保留内部点号。 */
+    private static function sanitizeFileName(string $name, int $max): string
+    {
+        $name = basename(str_replace('\\', '/', $name));
+        $name = preg_replace('/[\x00-\x1F\x7F\/:*?"<>|]+/u', '-', $name) ?? '';
+        $name = preg_replace('/\s+/u', '-', $name) ?? '';
+        $name = preg_replace('/-{2,}/', '-', $name) ?? '';
+        $name = trim($name, " .-_");
+        return mb_substr($name, 0, $max);
+    }
+
     private static function platformRow(array $row): array
     {
         $row['id'] = (string) $row['id'];
@@ -443,6 +517,7 @@ final class DownloadService
         $row['size'] = (int) $row['size'];
         $row['downloads'] = (int) $row['downloads'];
         $row['sort'] = (int) $row['sort'];
+        $row['download_name'] = self::downloadName($row);
         return $row;
     }
 

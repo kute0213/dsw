@@ -38,8 +38,11 @@ const entryName = (name: string) => {
   return { name: normalized, byteLength: bytes.length }
 }
 
-/** STORE 流式写入；成品必须能再次导入。 */
-export const writeArchive = async (entries: { name: string; blob: Blob }[]): Promise<Blob> => {
+/** STORE 流式写入；成品必须能再次导入。onProgress 为已写入字节比例（0-1）。 */
+export const writeArchive = async (
+  entries: { name: string; blob: Blob }[],
+  onProgress?: (ratio: number) => void
+): Promise<Blob> => {
   if (entries.length >= ZIP64_COUNT) {
     throw new ArchiveLimitError()
   }
@@ -67,6 +70,7 @@ export const writeArchive = async (entries: { name: string; blob: Blob }[]): Pro
   const chunks: Blob[] = []
   let size = 0
   let completed = false
+  onProgress?.(0)
   const zip = new Zip((error, chunk, final) => {
     if (error) {
       throw error
@@ -77,6 +81,7 @@ export const writeArchive = async (entries: { name: string; blob: Blob }[]): Pro
     }
     chunks.push(new Blob([chunk]))
     completed = final
+    onProgress?.(Math.min(1, size / expectedSize))
   })
   try {
     for (const { name, blob } of prepared) {
@@ -110,6 +115,7 @@ export const writeArchive = async (entries: { name: string; blob: Blob }[]): Pro
     if (!completed || size !== expectedSize) {
       invalid()
     }
+    onProgress?.(1)
     return new Blob(chunks, { type: 'application/zip' })
   } finally {
     zip.terminate()
