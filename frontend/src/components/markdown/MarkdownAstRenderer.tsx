@@ -117,6 +117,12 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
           <MarkdownPhrasingContent nodes={node.children} />
         </em>
       )
+    case 'delete':
+      return (
+        <del>
+          <MarkdownPhrasingContent nodes={node.children} />
+        </del>
+      )
     case 'image':
       return <ImageAsLink node={node} />
     case 'html':
@@ -140,7 +146,7 @@ const MarkdownPhrasingContentItem = memo(function MarkdownPhrasingContentItem({
     case 'citation':
       return <CitationLink source={node.source} />
     default:
-      // 删除线、脚注、引用式链接已在解析时换成文本
+      // 脚注与引用式链接已在解析时换成文本
       return null
   }
 })

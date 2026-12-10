@@ -66,11 +66,9 @@ export function toMdAst(
     switch (node.type) {
       case 'link':
         return disableLink ? node.children : [node]
-      case 'delete': {
-        // 解析器保证首尾定界符等长
-        const delimiter = raw(node).match(/^~+/)?.[0] ?? ''
-        return [text(delimiter), ...node.children, text(delimiter)]
-      }
+      case 'delete':
+        // 删除线保留为节点，由渲染器输出 <del>，避免 ~~文字~~ 原样显示
+        return [node]
       case 'footnoteReference':
       case 'imageReference':
       case 'linkReference':

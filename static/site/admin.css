@@ -477,6 +477,17 @@ tbody tr:last-child td {
     letter-spacing: 0.02em;
 }
 
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+}
+
+.form label textarea {
+    min-height: 56px;
+    resize: vertical;
+}
+
 .form-hint {
     margin: -4px 0 0;
     color: var(--text-3);

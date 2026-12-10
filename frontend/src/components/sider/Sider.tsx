@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
   IconCloseOutline16,
+  IconDownloadOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -26,6 +27,7 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { openDownloadDialog } from '../download/downloadDialogState.js'
 import { startShareSelection } from '../../services/chat/shareSelection.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
@@ -36,6 +38,7 @@ import styles from './Sider.module.css'
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const siteName = useSite((state) => state.info?.siteName)
+  const isAppClient = useSite((state) => state.info?.isApp === true)
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const hasMore = useChatStore((state) => state.nextCursor !== null)
@@ -256,12 +259,29 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             </button>
           </div>
         ) : (
-          <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-            <span className={styles.settingsIcon}>
-              <IconSettingsOutline16 />
-            </span>
-            <span className={styles.settingsLabel}>{t('settings')}</span>
-          </button>
+          <>
+            {isAppClient ? null : (
+              <button
+                type="button"
+                className={styles.settings}
+                onClick={() => {
+                  closeMobileSider()
+                  openDownloadDialog()
+                }}
+              >
+                <span className={styles.settingsIcon}>
+                  <IconDownloadOutline16 />
+                </span>
+                <span className={styles.settingsLabel}>{t('downloadApp')}</span>
+              </button>
+            )}
+            <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
+              <span className={styles.settingsIcon}>
+                <IconSettingsOutline16 />
+              </span>
+              <span className={styles.settingsLabel}>{t('settings')}</span>
+            </button>
+          </>
         )}
       </div>
       {deleting ? (

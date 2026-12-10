@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-10 (APP downloads, charset and Markdown fixes)
+
+- Added APP downloads: a new "APP downloads" admin page uploads installers for each platform with app name, version, platform, bilingual notes, and a custom file name (the extension is kept from the uploaded file). Files live in `uploads/apps/`; the public endpoints are `GET /api/downloads` and `GET /api/downloads/{id}/file`.
+- The web sidebar now shows a "Download APP" entry above Settings. The dialog reuses the Settings dialog style (centered on desktop, bottom sheet on mobile) and lists installers by platform. The entry is hidden inside the APP via `isApp`.
+- Fixed some characters being stored as question marks: the database connection now always uses `utf8mb4` (an old `config.php` with `utf8` can no longer downgrade it), and schema self-healing checks both table collation and column charsets, converting the whole table when either is not `utf8mb4`. Content already corrupted to "?" by an old schema cannot be recovered.
+- Changed the undo icon to a large horizontal return arrow.
+- Fixed Markdown strikethrough being rendered literally as `~~text~~`; it now renders as `<del>`.
+- Updated the Chinese/English READMEs and changelog, and rebuilt the front-end assets.
+
 ## 2026-12-10 (undo button, session opening, and history export fix)
 
 - The undo button is now a horizontal left-arrow icon with no text label, placed beside copy/edit on user messages only.

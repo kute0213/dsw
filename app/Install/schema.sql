@@ -118,6 +118,23 @@ CREATE TABLE IF NOT EXISTS staging_files (
     PRIMARY KEY (user_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS app_downloads (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(128) NOT NULL,
+    version VARCHAR(64) NOT NULL DEFAULT '',
+    platform VARCHAR(24) NOT NULL DEFAULT 'other',
+    file_name VARCHAR(255) NOT NULL,
+    original_name VARCHAR(255) NOT NULL DEFAULT '',
+    size BIGINT NOT NULL DEFAULT 0,
+    notes_zh VARCHAR(500) NOT NULL DEFAULT '',
+    notes_en VARCHAR(500) NOT NULL DEFAULT '',
+    downloads INT NOT NULL DEFAULT 0,
+    created_ms BIGINT NOT NULL DEFAULT 0,
+    updated_ms BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_app_downloads_created (created_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS id_sequence (
     id TINYINT NOT NULL,
     last_ms BIGINT NOT NULL DEFAULT 0,

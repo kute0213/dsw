@@ -14,7 +14,7 @@ use PDO;
 final class Schema
 {
     /** 结构版本：新增表或列时递增，触发已安装站点自愈。 */
-    private const VERSION = '2026-11-28.1';
+    private const VERSION = '2026-12-10.2';
 
     private static bool $done = false;
 
@@ -95,6 +95,19 @@ final class Schema
      */
     private static function ensureCharset(PDO $pdo): bool
     {
+        try {
+            $pdo->exec('SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+            if ($database !== '') {
+                $pdo->exec(
+                    'ALTER DATABASE `' . str_replace('`', '``', $database)
+                    . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci'
+                );
+            }
+        } catch (\Throwable) {
+            // 无 ALTER DATABASE 权限时忽略，表级转换仍会继续
+        }
+
         $tables = [
             'users',
             'auth_tokens',
@@ -105,6 +118,12 @@ final class Schema
             'share_links',
             'staging_sessions',
             'staging_files',
+            'id_sequence',
+            'login_attempts',
+            'captchas',
+            'admin_logs',
+            'site_settings',
+            'app_downloads',
         ];
         $ok = true;
         foreach ($tables as $table) {
@@ -114,7 +133,18 @@ final class Schema
                 );
                 $stmt->execute([$table]);
                 $collation = (string) ($stmt->fetchColumn() ?: '');
-                if ($collation === '' || str_starts_with($collation, 'utf8mb4')) {
+                if ($collation === '') {
+                    continue;
+                }
+                // 表默认排序规则正常、但个别列仍是非 utf8mb4 时也要转换
+                $columns = $pdo->prepare(
+                    'SELECT COUNT(*) FROM information_schema.columns
+                     WHERE table_schema = DATABASE() AND table_name = ?
+                       AND character_set_name IS NOT NULL AND character_set_name <> \'utf8mb4\''
+                );
+                $columns->execute([$table]);
+                $badColumns = (int) $columns->fetchColumn();
+                if (str_starts_with($collation, 'utf8mb4') && $badColumns === 0) {
                     continue;
                 }
                 $pdo->exec(

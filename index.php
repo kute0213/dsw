@@ -9,6 +9,7 @@ use App\Controllers\AuthController;
 use App\Controllers\CaptchaController;
 use App\Controllers\ChatController;
 use App\Controllers\DocsController;
+use App\Controllers\DownloadController;
 use App\Controllers\FileController;
 use App\Controllers\HistoryController;
 use App\Controllers\IdController;
@@ -76,6 +77,8 @@ $router = new Router();
 
 $router->get('/api/site', [SiteController::class, 'show']);
 $router->get('/api/site-icon', [SiteIconController::class, 'show']);
+$router->get('/api/downloads', [DownloadController::class, 'index']);
+$router->get('/api/downloads/{id}/file', [DownloadController::class, 'file']);
 
 $router->get('/api/auth/captcha', [CaptchaController::class, 'show']);
 $router->post('/api/auth/register', [AuthController::class, 'register']);

@@ -36,6 +36,7 @@ function admin_url(array $params = []): string
         'session' => '/admin/sessions/' . rawurlencode($id),
         'shares' => '/admin/shares',
         'settings' => '/admin/settings',
+        'downloads' => '/admin/downloads',
         'login' => '/admin/login',
         default => '/admin/',
     };

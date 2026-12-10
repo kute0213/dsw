@@ -22,6 +22,7 @@ import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { DownloadDialog } from '../components/download/DownloadDialog.js'
 import { ShareDialogHost } from '../components/share/ShareDialog.js'
 import { openSettings } from '../components/settings/settingsDialogState.js'
 import { Toast } from '../components/base/Toast.js'
@@ -259,6 +260,7 @@ const ChatApp = () => {
       </div>
       <ShareDialogHost />
       <SettingsDialog />
+      <DownloadDialog />
       <Toast />
     </>
   )

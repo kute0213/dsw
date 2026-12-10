@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Admin;
 
 use App\Services\AdminService;
+use App\Services\AppDownloadService;
 use App\Services\ShareService;
 use App\Services\SiteSettings;
 use App\Support\HttpError;
@@ -26,6 +27,26 @@ final class AdminApi
             } catch (HttpError $error) {
                 Response::error($error->getMessage(), $error->status);
             }
+        }
+        // APP 安装包：multipart 上传，CSRF 随表单一起提交
+        if ($resource === 'downloads' && Request::method() === 'POST') {
+            // 超过 post_max_size 时 PHP 会清空 $_POST/$_FILES，避免误报 CSRF
+            if ($_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+                Response::error(t('admin.downloads.too_large'), 422);
+            }
+            if (!hash_equals((string) $user['csrf_token'], (string) ($_POST['csrf'] ?? ''))) {
+                Response::error(t('admin.flash.csrf'), 419);
+            }
+            try {
+                AppDownloadService::create($_POST, $_FILES['file'] ?? null);
+            } catch (HttpError $error) {
+                Response::error($error->getMessage(), $error->status);
+            }
+            Response::json([
+                'ok' => true,
+                'message' => t('admin.flash.download_uploaded'),
+                'redirect' => admin_url(['page' => 'downloads']),
+            ]);
         }
         if ($resource === 'sessions' && Request::method() === 'GET' && ($segments[3] ?? '') === 'messages') {
             $session = AdminService::getSession((string) ($segments[2] ?? ''));

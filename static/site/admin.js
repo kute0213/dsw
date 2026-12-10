@@ -105,6 +105,39 @@
     }
     window.adminSubmitForm = submitForm;
 
+    /* 文件上传：multipart 表单不能转成 JSON，直接提交 FormData */
+    function submitUpload(form) {
+        if (busy) { return; }
+        busy = true;
+        var buttons = form.querySelectorAll('button');
+        buttons.forEach(function (button) { button.disabled = true; });
+        fetch('/admin/api/downloads', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: new FormData(form)
+        })
+            .then(function (response) {
+                return response.json().catch(function () { return {}; }).then(function (data) {
+                    if (!response.ok) {
+                        var message = data && data.error ? data.error.message : 'HTTP ' + response.status;
+                        throw new Error(message);
+                    }
+                    return data;
+                });
+            })
+            .then(function (data) {
+                if (data.message) { toast(data.message, 'ok'); }
+                navigate(data.redirect || location.pathname, false);
+            })
+            .catch(function (error) {
+                toast(error.message || 'Error', 'error');
+            })
+            .finally(function () {
+                busy = false;
+                buttons.forEach(function (button) { button.disabled = false; });
+            });
+    }
+
     function bindForms() {
         var forms = document.querySelectorAll('#admin-content form, .side form');
         forms.forEach(function (form) {
@@ -122,7 +155,9 @@
                     navigate(url.pathname + url.search, true);
                     return;
                 }
-                if (form.getAttribute('data-confirm')) {
+                if (form.hasAttribute('data-upload')) {
+                    submitUpload(form);
+                } else if (form.getAttribute('data-confirm')) {
                     openConfirm(form);
                 } else {
                     submitForm(form);
@@ -145,6 +180,7 @@
         if (path === '/admin/sessions') { return 'sessions'; }
         if (path === '/admin/shares') { return 'shares'; }
         if (path === '/admin/settings') { return 'settings'; }
+        if (path === '/admin/downloads') { return 'downloads'; }
         return 'dashboard';
     }
 
