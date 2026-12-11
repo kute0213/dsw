@@ -14,7 +14,7 @@ use PDO;
 final class Schema
 {
     /** 结构版本：新增表或列时递增，触发已安装站点自愈。 */
-    private const VERSION = '2026-12-11.2';
+    private const VERSION = '2026-12-11.3';
 
     private const DOWNLOAD_EXTENSIONS = [
         'apk', 'aab', 'ipa', 'exe', 'msi', 'dmg', 'pkg',
@@ -47,9 +47,11 @@ final class Schema
 
         $ok = self::createTables($pdo);
         $ok = self::seedDownloadPlatforms($pdo) && $ok;
-        $ok = self::migrateAppDownloads($pdo) && $ok;
+        // 先补齐新增列（如 download_name），旧数据迁移才能直接写入完整字段
         $ok = self::addColumns($pdo) && $ok;
+        $ok = self::migrateAppDownloads($pdo) && $ok;
         $ok = self::backfillDownloadNames($pdo) && $ok;
+        $ok = self::normalizeDownloadFiles($pdo) && $ok;
         $ok = self::ensureCharset($pdo) && $ok;
 
         if ($ok) {
@@ -134,7 +136,7 @@ final class Schema
 
     /**
      * 把旧版 app_downloads 记录迁移到「平台分类 + 版本」结构。
-     * 安装包同步改名为雪花 ID + 原后缀；旧表保留不删除，便于回滚。
+     * 安装包同步改名为纯雪花 ID（不带后缀）；旧表保留不删除，便于回滚。
      */
     private static function migrateAppDownloads(PDO $pdo): bool
     {
@@ -167,8 +169,8 @@ final class Schema
         $insert = $pdo->prepare(
             'INSERT INTO download_versions
                 (id, legacy_id, platform_id, name_zh, name_en, edition_zh, edition_en, version,
-                 file_name, original_name, size, notes_zh, notes_en, downloads, sort, created_ms, updated_ms)
-             VALUES (?, ?, ?, ?, \'\', \'标准版\', \'Standard Edition\', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
+                 file_name, download_name, original_name, size, notes_zh, notes_en, downloads, sort, created_ms, updated_ms)
+             VALUES (?, ?, ?, ?, \'\', \'标准版\', \'Standard Edition\', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)'
         );
 
         $dir = APP_ROOT . '/uploads/apps';
@@ -197,7 +199,8 @@ final class Schema
             }
 
             $newId = Snowflake::instance()->nextId();
-            $newName = $newId . '.' . $ext;
+            // 磁盘文件名只保留雪花 ID，扩展名由原始文件名记录
+            $newName = (string) $newId;
             $newPath = $dir . '/' . $newName;
             if (!@rename($oldPath, $newPath)) {
                 Log::write('schema', '迁移旧安装包失败：' . $oldName);
@@ -216,6 +219,7 @@ final class Schema
                     (string) $row['name'],
                     (string) $row['version'],
                     $newName,
+                    (string) $row['original_name'],
                     (string) $row['original_name'],
                     (int) ($row['size'] ?? 0) ?: (int) filesize($newPath),
                     (string) $row['notes_zh'],
@@ -252,6 +256,53 @@ final class Schema
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * 把旧版「雪花 ID + 后缀」的安装包改名为纯雪花 ID（不带后缀），
+     * 并同步 download_versions.file_name，保证磁盘物理文件名始终一致。
+     */
+    private static function normalizeDownloadFiles(PDO $pdo): bool
+    {
+        if (!self::tableExists($pdo, 'download_versions')) {
+            return true;
+        }
+        $dir = APP_ROOT . '/uploads/apps';
+        try {
+            $rows = $pdo->query('SELECT id, file_name FROM download_versions')->fetchAll();
+        } catch (\Throwable) {
+            return false;
+        }
+        $update = $pdo->prepare('UPDATE download_versions SET file_name = ? WHERE id = ?');
+        $ok = true;
+        foreach ($rows as $row) {
+            $id = (string) $row['id'];
+            $name = (string) $row['file_name'];
+            if ($name === '' || $name === $id) {
+                continue;
+            }
+            if (preg_match('/^[0-9]+(?:\.[A-Za-z0-9]+)?$/', $name) !== 1) {
+                continue;
+            }
+            $old = $dir . '/' . $name;
+            $new = $dir . '/' . $id;
+            if (is_file($old)) {
+                if (is_file($new)) {
+                    // 目标文件已存在时删除旧副本，避免重复占用空间
+                    @unlink($old);
+                } elseif (!@rename($old, $new)) {
+                    Log::write('schema', '安装包改名失败：' . $name);
+                    $ok = false;
+                    continue;
+                }
+            }
+            try {
+                $update->execute([$id, $id]);
+            } catch (\Throwable) {
+                $ok = false;
+            }
+        }
+        return $ok;
     }
 
     /**

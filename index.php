@@ -95,6 +95,7 @@ $router->get('/api/account/usage', [AccountController::class, 'usage']);
 $router->post('/api/account/delete', [AccountController::class, 'destroy']);
 
 $router->get('/api/docs', [DocsController::class, 'index']);
+$router->get('/api/docs/{name}', [DocsController::class, 'show']);
 
 $router->post('/api/ids', [IdController::class, 'create']);
 

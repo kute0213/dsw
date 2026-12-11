@@ -38,6 +38,7 @@ RewriteRule ^404(?:\.html)?$ index.php?_r=/404 [L,QSA]
 # 分享页、文档页与管理后台由 PHP 入口统一分发，避免真实目录被直接访问
 RewriteRule ^share(?:/|$) index.php [L,QSA]
 RewriteRule ^docs(?:/|$) index.php [L,QSA]
+RewriteRule ^download(?:/|$) index.php [L,QSA]
 RewriteRule ^admin(?:/|$) index.php [L,QSA]
 
 # 已存在的文件/目录直接返回

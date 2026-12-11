@@ -1,24 +1,30 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { loadDocs, type DocItem } from '../../services/docs.js'
+import { loadDoc, loadDocs, type DocItem } from '../../services/docs.js'
 import { useSettings } from '../../services/settings.js'
 import { loadSite, useSite } from '../../services/site.js'
-import { IconChevronDownOutline14 } from '../base/icons.js'
+import { useIsMobile } from '../../app/viewport.js'
+import { IconBrowseOutline16, IconPanelLeftOutline16 } from '../base/icons.js'
+import { IconButton } from '../base/IconButton.js'
 import { Markdown } from '../markdown/Markdown.js'
 import styles from './DocsPage.module.css'
 
 const currentDocName = () => new URLSearchParams(window.location.search).get('doc')
 
-/** 文档路由：左侧可折叠列表，右侧渲染 docs 目录中的 Markdown */
+/** 文档页：左侧列表与会话列表使用同一套结构、动效与响应式行为 */
 export const DocsPage = () => {
   const t = useTranslate()
   const locale = useSettings((state) => state.locale)
   const siteName = useSite((state) => state.info?.siteName)
+  const isMobile = useIsMobile()
   const [docs, setDocs] = useState<DocItem[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [activeBase, setActiveBase] = useState<string | null>(null)
-  const [listOpen, setListOpen] = useState(true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [content, setContent] = useState<string | null>(null)
+  const [contentFailed, setContentFailed] = useState(false)
+  const cacheRef = useRef(new Map<string, string>())
 
   useEffect(() => {
     void loadSite()
@@ -59,63 +65,147 @@ export const DocsPage = () => {
     [activeBase, grouped, locale, visible]
   )
 
+  // 正文按需请求：切换文档时先读内存缓存，未命中再调用 /api/docs/{name}
+  const currentName = current?.name ?? ''
+  useEffect(() => {
+    if (currentName === '') {
+      return
+    }
+    const cached = cacheRef.current.get(currentName)
+    if (cached !== undefined) {
+      setContent(cached)
+      setContentFailed(false)
+      return
+    }
+    let cancelled = false
+    setContent(null)
+    setContentFailed(false)
+    void loadDoc(currentName)
+      .then((doc) => {
+        if (cancelled) {
+          return
+        }
+        cacheRef.current.set(currentName, doc.content)
+        setContent(doc.content)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setContentFailed(true)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [currentName])
+
   useEffect(() => {
     if (current) {
       document.title = `${current.title} - ${siteName ?? t('appName')}`
     }
   }, [current, siteName, t])
 
+  useEffect(() => {
+    if (!isMobile) {
+      setDrawerOpen(false)
+    }
+  }, [isMobile])
+
   const select = (doc: DocItem) => {
     setActiveBase(doc.base)
+    setDrawerOpen(false)
     const params = new URLSearchParams(window.location.search)
     params.set('doc', doc.name)
     window.history.replaceState(null, '', `/docs?${params.toString()}`)
   }
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.topbar}>
-        <a className={styles.brand} href="/">
-          {siteName ?? t('appName')}
+  const sidebar = (
+    <aside className={clsx(styles.sider, isMobile && styles.drawer, drawerOpen && styles.drawerOpen)}>
+      <div className={styles.top}>
+        <a className={styles.appName} href="/">
+          <img className={styles.logo} src="/static/site/favicon.png" alt="" width={22} height={22} />
+          <span className={styles.appNameText}>{siteName ?? t('appName')}</span>
         </a>
-        <a className={styles.openApp} href="/">
-          {t('shareOpenApp')}
-        </a>
-      </header>
-      <div className={styles.layout}>
-        <aside className={styles.sidebar}>
-          <button
-            type="button"
-            className={styles.sideHeader}
-            onClick={() => setListOpen((open) => !open)}
-          >
-            <span>{t('docsTitle')}</span>
-            <span className={clsx(styles.chevron, !listOpen && styles.chevronClosed)}>
-              <IconChevronDownOutline14 />
-            </span>
-          </button>
-          {listOpen ? (
-            <nav className={styles.list}>
-              {docs === null && !failed ? (
-                <div className={styles.state}>{t('sessionLoading')}</div>
-              ) : null}
-              {visible.map((doc) => (
-                <a
-                  key={doc.name}
-                  className={clsx(styles.item, current?.base === doc.base && styles.itemActive)}
-                  href={`/docs?doc=${encodeURIComponent(doc.name)}`}
-                  onClick={(event) => {
+        <div className={styles.topActions}>
+          <IconButton
+            size="m"
+            icon={<IconBrowseOutline16 />}
+            tooltip={t('shareOpenApp')}
+            tooltipPlacement="bottom"
+            onClick={() => window.location.assign('/')}
+          />
+          {isMobile ? (
+            <IconButton
+              size="m"
+              icon={<IconPanelLeftOutline16 />}
+              tooltip={t('close')}
+              tooltipPlacement="bottom"
+              onClick={() => setDrawerOpen(false)}
+            />
+          ) : null}
+        </div>
+      </div>
+      <div className={styles.listWrap}>
+        <div className={styles.list}>
+          <div className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <span>{t('docsTitle')}</span>
+            </div>
+            {docs === null && !failed ? (
+              <div className={styles.state}>{t('sessionLoading')}</div>
+            ) : null}
+            {visible.map((doc) => (
+              <div
+                key={doc.name}
+                className={clsx(styles.item, current?.base === doc.base && styles.active)}
+                role="link"
+                tabIndex={0}
+                onClick={() => select(doc)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
                     select(doc)
-                  }}
-                >
-                  {doc.title}
-                </a>
-              ))}
-            </nav>
-          ) : null}
-        </aside>
-        <main className={styles.main}>
+                  }
+                }}
+              >
+                <div className={styles.title}>{doc.title}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </aside>
+  )
+
+  return (
+    <div className={styles.page}>
+      {isMobile ? (
+        <header className={styles.mobileTopbar}>
+          <a className={styles.brand} href="/">
+            {siteName ?? t('appName')}
+          </a>
+          <IconButton
+            size="m"
+            icon={<IconPanelLeftOutline16 />}
+            tooltip={t('docsTitle')}
+            tooltipPlacement="bottom"
+            onClick={() => setDrawerOpen(true)}
+          />
+        </header>
+      ) : null}
+      <div className={styles.frame}>
+        {isMobile ? (
+          <>
+            <div
+              className={clsx(styles.mask, drawerOpen && styles.maskOpen)}
+              onClick={() => setDrawerOpen(false)}
+              aria-hidden
+            />
+            {sidebar}
+          </>
+        ) : (
+          sidebar
+        )}
+        <main className={styles.mainWrap}>
           {failed ? (
             <div className={styles.state} role="alert">
               {t('docsLoadFailed')}
@@ -125,15 +215,25 @@ export const DocsPage = () => {
               {t('sessionLoading')}
             </div>
           ) : current ? (
-            <article className={styles.doc}>
-              <Markdown
-                className="ds-assistant-message-main-content"
-                content={current.content}
-                loading={false}
-                cacheKey={current.name}
-                disableLink={false}
-              />
-            </article>
+            contentFailed ? (
+              <div className={styles.state} role="alert">
+                {t('docsLoadFailed')}
+              </div>
+            ) : content === null ? (
+              <div className={styles.state} role="status" aria-live="polite">
+                {t('sessionLoading')}
+              </div>
+            ) : (
+              <article className={styles.doc}>
+                <Markdown
+                  className="ds-assistant-message-main-content"
+                  content={content}
+                  loading={false}
+                  cacheKey={current.name}
+                  disableLink={false}
+                />
+              </article>
+            )
           ) : (
             <div className={styles.state}>{t('docsEmpty')}</div>
           )}

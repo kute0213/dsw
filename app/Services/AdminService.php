@@ -79,8 +79,8 @@ final class AdminService
         return $meta;
     }
 
-    /** 单个用户的完整资料：账号字段（含明文 API Key、密码哈希）、统计、最近会话与附件 */
-    public static function userDetail(string $userId): ?array
+    /** 单个用户的完整资料：账号字段（含明文 API Key、密码哈希）、统计、会话与附件（均分段加载） */
+    public static function userDetail(string $userId, int $sessionPage = 1, int $filePage = 1, int $perPage = 20): ?array
     {
         $pdo = Database::pdo();
         $stmt = $pdo->prepare('SELECT * FROM users WHERE id = ?');
@@ -122,19 +122,23 @@ final class AdminService
             // 旧库未建归档表时按当前会话统计
         }
 
+        $sessionMeta = self::page((int) $sessions['total'], $perPage, $sessionPage);
         $stmt = $pdo->prepare(
             'SELECT id, title, messages_count, input_tokens, output_tokens, created_ms, updated_ms
-             FROM sessions WHERE user_id = ? ORDER BY updated_ms DESC LIMIT 50'
+             FROM sessions WHERE user_id = ? ORDER BY updated_ms DESC
+             LIMIT ' . $perPage . ' OFFSET ' . $sessionMeta['offset']
         );
         $stmt->execute([$userId]);
-        $sessionRows = $stmt->fetchAll();
+        $sessionMeta['rows'] = $stmt->fetchAll();
 
+        $fileMeta = self::page((int) $files['total'], $perPage, $filePage);
         $stmt = $pdo->prepare(
             'SELECT id, name, size, is_image, mime_type, created_ms
-             FROM files WHERE user_id = ? ORDER BY created_ms DESC LIMIT 50'
+             FROM files WHERE user_id = ? ORDER BY created_ms DESC
+             LIMIT ' . $perPage . ' OFFSET ' . $fileMeta['offset']
         );
         $stmt->execute([$userId]);
-        $fileRows = $stmt->fetchAll();
+        $fileMeta['rows'] = $stmt->fetchAll();
 
         return [
             'user' => $user,
@@ -147,8 +151,10 @@ final class AdminService
                 'fileBytes' => (int) $files['bytes'],
                 'tokens' => $tokens,
             ],
-            'sessions' => $sessionRows,
-            'files' => $fileRows,
+            'sessions' => $sessionMeta['rows'],
+            'files' => $fileMeta['rows'],
+            'sessionPage' => $sessionMeta,
+            'filePage' => $fileMeta,
         ];
     }
 

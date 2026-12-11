@@ -111,6 +111,12 @@ $self = (string) $row['id'] === (string) $user['id'];
         <?php endforeach; ?>
         </tbody>
     </table>
+    <?php
+    $list = $detail['sessionPage'];
+    $base = ['page' => 'user', 'id' => $row['id']];
+    $pagerParam = 'sp';
+    require __DIR__ . '/_pager.php';
+    ?>
 </div>
 
 <div class="panel">
@@ -134,4 +140,10 @@ $self = (string) $row['id'] === (string) $user['id'];
         <?php endforeach; ?>
         </tbody>
     </table>
+    <?php
+    $list = $detail['filePage'];
+    $base = ['page' => 'user', 'id' => $row['id']];
+    $pagerParam = 'fp';
+    require __DIR__ . '/_pager.php';
+    ?>
 </div>

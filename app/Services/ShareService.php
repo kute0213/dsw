@@ -302,7 +302,7 @@ final class ShareService
         $sessionId = (string) Snowflake::instance()->nextId();
         $session = [
             'id' => $sessionId,
-            'title' => $share['title'] !== '' ? $share['title'] : '分享的对话',
+            'title' => \App\Support\Lang::locale() === 'en-US' ? 'Session from a share' : '来自分享的会话',
             'createdAt' => $now,
             'updatedAt' => $now,
             'messages' => $messages,

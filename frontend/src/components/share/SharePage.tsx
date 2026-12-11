@@ -3,20 +3,10 @@ import { useTranslate } from '../../i18n/index.js'
 import { initAuth, useAuth } from '../../services/auth.js'
 import { forkShare, loadShare, type ShareMessage, type ShareView } from '../../services/chat/shares.js'
 import { loadSite, useSite } from '../../services/site.js'
-import { useSettings } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
 import { Markdown } from '../markdown/Markdown.js'
 import styles from './SharePage.module.css'
-
-const formatTime = (ms: number, locale: string) =>
-  new Date(ms).toLocaleString(locale, {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 
 const formatSize = (bytes: number) => {
   if (bytes < 1024) {
@@ -72,7 +62,6 @@ export const SharePage = ({ token }: { token: string }) => {
   const t = useTranslate()
   const siteName = useSite((state) => state.info?.siteName)
   const user = useAuth((state) => state.user)
-  const locale = useSettings((state) => state.locale)
   const [share, setShare] = useState<ShareView | null>(null)
   const [failed, setFailed] = useState(false)
   const [continuing, setContinuing] = useState(false)
@@ -153,7 +142,7 @@ export const SharePage = ({ token }: { token: string }) => {
 
   useEffect(() => {
     if (share) {
-      document.title = `${share.title || t('untitledChat')} - ${siteName ?? t('appName')}`
+      document.title = `${share.owner} - ${siteName ?? t('appName')}`
     } else if (failed) {
       document.title = `${t('shareLoadFailed')} - ${siteName ?? t('appName')}`
     }
@@ -183,9 +172,16 @@ export const SharePage = ({ token }: { token: string }) => {
         <a className={styles.brand} href="/">
           {siteName ?? t('appName')}
         </a>
-        <a className={styles.openApp} href="/">
-          {t('shareOpenApp')}
-        </a>
+        <div className={styles.topActions}>
+          {share && !failed ? (
+            <Button variant="primary" size="m" disabled={continuing} onClick={() => void onContinue()}>
+              {user ? t('shareContinue') : t('shareLoginToContinue')}
+            </Button>
+          ) : null}
+          <a className={styles.openApp} href="/">
+            {t('shareOpenApp')}
+          </a>
+        </div>
       </header>
       <main className={styles.main}>
         {failed ? (
@@ -199,12 +195,7 @@ export const SharePage = ({ token }: { token: string }) => {
         ) : (
           <>
             <div className={styles.headline}>
-              <h1 className={styles.title}>{share.title || t('untitledChat')}</h1>
-              <div className={styles.meta}>
-                {t('sharePageOwner', { name: share.owner })}
-                <span className={styles.dot}>·</span>
-                {formatTime(share.createdAt, locale)}
-              </div>
+              <div className={styles.owner}>{t('sharePageOwner', { name: share.owner })}</div>
             </div>
             <div className={styles.messages}>
               {share.messages.map((message) =>
@@ -222,11 +213,6 @@ export const SharePage = ({ token }: { token: string }) => {
                 </Button>
               </div>
             ) : null}
-            <div className={styles.actions}>
-              <Button variant="primary" disabled={continuing} onClick={() => void onContinue()}>
-                {user ? t('shareContinue') : t('shareLoginToContinue')}
-              </Button>
-            </div>
           </>
         )}
       </main>

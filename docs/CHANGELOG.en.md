@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-11 (chunked uploads, standalone download page, paginated admin lists)
+
+- Fixed the `post_max_size` error when uploading an 80MB installer: files larger than 1MB are now sliced into 1MB chunks and posted to `/admin/api/downloads` (`action=download_chunk`), then merged on the server before the version row is written. Chunks are staged in `uploads/apps/.chunks/` and removed after merging, with leftovers older than 24 hours cleaned up automatically, so server `post_max_size` / `upload_max_filesize` no longer need to be raised for installer uploads.
+- Physical file names: installers on disk are now plain snowflake IDs with **no extension**; the download name and extension come from `download_name` / `original_name`. Schema version is now `2026-12-11.3`; on upgrade, existing `snowflake.ext` files are renamed to the plain snowflake ID and `file_name` is updated.
+- Standalone download page: new `/download` page sharing the same `DownloadPanel` component as the dialog (identical categories, version list, tabs, and mobile styles). The dialog now has "Download" and "Scan to download" tabs; the scan tab renders a `qrcode` QR code pointing at the site's `/download` page. The home page still uses the dialog.
+- Admin pagination: download versions, download categories, and the session/file lists inside a user's detail page are now paginated; existing pagination for users, sessions, and shares remains. Page changes still swap only the content fragment via `X-Admin-Partial`.
+- Share page: shows only the sharer (no conversation title), moves "Continue chat" to the top-right corner, and titles the forked conversation "Session from a share".
+- Docs page: the sidebar now mirrors the session list (structure, hover transitions, mobile drawer, responsive rules). `GET /api/docs` returns metadata only; bodies are loaded on demand through `GET /api/docs/{name}` and cached in the browser.
+- Added the `qrcode` and `@types/qrcode` frontend dependencies and rebuilt the static assets.
+
 ## 2026-12-11 (upload progress, download file names, export progress)
 
 - Upload progress: installer uploads in the admin console now use XHR and show a live percentage bar under the form before refreshing locally. Chat attachments also use XHR progress; draft cards, message attachment cards, and image overlays show the live percentage, and queued files start at 0%.

@@ -1,6 +1,8 @@
 <?php
-/** @var array $platforms */
+/** @var array $list */
 /** @var array $counts */
+$platforms = $list['rows'] ?? [];
+$base = ['page' => 'download_platforms'];
 ?>
 <div class="panel">
     <h2><?= e(t('admin.downloads.category.create_title')) ?></h2>
@@ -93,5 +95,6 @@
             <?php endforeach; ?>
             </tbody>
         </table>
+        <?php require __DIR__ . '/_pager.php'; ?>
     <?php endif; ?>
 </div>

@@ -130,6 +130,8 @@ switch ($segments[0] ?? '') {
                 'id' => $detailId,
                 'q' => $q,
                 'p' => (string) ($_GET['p'] ?? ''),
+                'sp' => (string) ($_GET['sp'] ?? ''),
+                'fp' => (string) ($_GET['fp'] ?? ''),
             ]);
         }
 }
@@ -150,7 +152,12 @@ switch ($page) {
         $data = ['list' => AdminService::listUsers($q, $pageNo, ADMIN_PER_PAGE)];
         break;
     case 'user':
-        $detail = AdminService::userDetail($detailId);
+        $detail = AdminService::userDetail(
+            $detailId,
+            max(1, (int) ($_GET['sp'] ?? 1)),
+            max(1, (int) ($_GET['fp'] ?? 1)),
+            ADMIN_PER_PAGE
+        );
         if ($detail === null) {
             admin_redirect('users', null, t('admin.flash.user_not_found'));
         }
@@ -183,12 +190,12 @@ switch ($page) {
     case 'downloads':
         $data = [
             'platforms' => DownloadService::platforms(),
-            'versions' => DownloadService::listVersions(),
+            'list' => DownloadService::pageVersions($pageNo, ADMIN_PER_PAGE),
         ];
         break;
     case 'download_platforms':
         $data = [
-            'platforms' => DownloadService::platforms(),
+            'list' => DownloadService::pagePlatforms($pageNo, ADMIN_PER_PAGE),
             'counts' => DownloadService::platformCounts(),
         ];
         break;

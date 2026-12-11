@@ -130,6 +130,26 @@
         meter.text.textContent = label;
     }
 
+    /* 大文件分片：每片 1MB，绕过服务器的 post_max_size / upload_max_filesize 限制 */
+    var UPLOAD_CHUNK_SIZE = 1024 * 1024;
+
+    function uploadId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        var random = '';
+        for (var i = 0; i < 4; i += 1) {
+            random += Math.random().toString(36).slice(2, 10);
+        }
+        return random.slice(0, 32);
+    }
+
+    function uploadFailed(meter, finish, message) {
+        setUploadMeter(meter, 100, message, true);
+        toast(message, 'error');
+        finish();
+    }
+
     function submitUpload(form) {
         if (busy) { return; }
         busy = true;
@@ -138,11 +158,19 @@
         var meter = uploadMeter(form);
         setUploadMeter(meter, 0, '0%', false);
 
-        var xhr = new XMLHttpRequest();
         var finish = function () {
             busy = false;
             buttons.forEach(function (button) { button.disabled = false; });
         };
+
+        var fileField = form.elements.namedItem('file');
+        var file = fileField && fileField.files && fileField.files[0] ? fileField.files[0] : null;
+        if (file && file.size > UPLOAD_CHUNK_SIZE) {
+            sendChunks(form, file, meter, finish);
+            return;
+        }
+
+        var xhr = new XMLHttpRequest();
         xhr.open('POST', '/admin/api/downloads');
         xhr.withCredentials = true;
         xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
@@ -155,32 +183,104 @@
             setUploadMeter(meter, 99, '99%', false);
         };
         xhr.onload = function () {
-            var data = {};
-            try { data = JSON.parse(xhr.responseText || '{}'); } catch (error) { data = {}; }
-            if (xhr.status < 200 || xhr.status >= 300) {
-                var message = data && data.error ? data.error.message : 'HTTP ' + xhr.status;
-                setUploadMeter(meter, 100, message, true);
-                toast(message, 'error');
-                finish();
-                return;
-            }
-            setUploadMeter(meter, 100, '100%', false);
-            if (data.message) { toast(data.message, 'ok'); }
-            finish();
-            setTimeout(function () {
-                navigate(data.redirect || location.pathname, false);
-            }, 180);
+            handleUploadResponse(xhr, meter, finish);
         };
         xhr.onerror = function () {
-            setUploadMeter(meter, 100, '上传失败，请检查网络后重试', true);
-            toast('上传失败，请检查网络后重试', 'error');
-            finish();
+            uploadFailed(meter, finish, '上传失败，请检查网络后重试');
         };
         xhr.onabort = function () {
             setUploadMeter(meter, 0, '上传已取消', true);
             finish();
         };
         xhr.send(new FormData(form));
+    }
+
+    function handleUploadResponse(xhr, meter, finish) {
+        var data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (error) { data = {}; }
+        if (xhr.status < 200 || xhr.status >= 300) {
+            var message = data && data.error ? data.error.message : 'HTTP ' + xhr.status;
+            uploadFailed(meter, finish, message);
+            return;
+        }
+        setUploadMeter(meter, 100, '100%', false);
+        if (data.message) { toast(data.message, 'ok'); }
+        finish();
+        setTimeout(function () {
+            navigate(data.redirect || location.pathname, false);
+        }, 180);
+    }
+
+    function sendChunks(form, file, meter, finish) {
+        var fields = new FormData(form);
+        fields.delete('file');
+        var total = Math.ceil(file.size / UPLOAD_CHUNK_SIZE);
+        var id = uploadId();
+        var index = 0;
+        var sent = 0;
+
+        function failed(message) {
+            uploadFailed(meter, finish, message);
+        }
+
+        function finalize() {
+            setUploadMeter(meter, 99, '99%', false);
+            var body = new FormData();
+            fields.forEach(function (value, key) { body.append(key, value); });
+            body.append('upload_id', id);
+            body.append('file_name', file.name);
+            body.append('file_size', String(file.size));
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/admin/api/downloads');
+            xhr.withCredentials = true;
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.onload = function () { handleUploadResponse(xhr, meter, finish); };
+            xhr.onerror = function () { failed('上传失败，请检查网络后重试'); };
+            xhr.send(body);
+        }
+
+        function next() {
+            if (index >= total) {
+                finalize();
+                return;
+            }
+            var start = index * UPLOAD_CHUNK_SIZE;
+            var blob = file.slice(start, Math.min(start + UPLOAD_CHUNK_SIZE, file.size));
+            var body = new FormData();
+            body.append('action', 'download_chunk');
+            body.append('csrf', csrf);
+            body.append('upload_id', id);
+            body.append('index', String(index));
+            body.append('total', String(total));
+            body.append('chunk', blob, file.name + '.part');
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/admin/api/downloads');
+            xhr.withCredentials = true;
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.upload.onprogress = function (event) {
+                if (!event.lengthComputable || !event.total) { return; }
+                // 按整包字节数累计进度，而不是每片都从 0 走到 100
+                var loaded = sent + Math.min(event.total, event.loaded);
+                var percent = Math.min(99, Math.round(loaded / file.size * 100));
+                setUploadMeter(meter, percent, percent + '%', false);
+            };
+            xhr.onload = function () {
+                var data = {};
+                try { data = JSON.parse(xhr.responseText || '{}'); } catch (error) { data = {}; }
+                if (xhr.status < 200 || xhr.status >= 300) {
+                    failed(data && data.error ? data.error.message : 'HTTP ' + xhr.status);
+                    return;
+                }
+                sent += blob.size;
+                index += 1;
+                next();
+            };
+            xhr.onerror = function () { failed('上传失败，请检查网络后重试'); };
+            xhr.send(body);
+        }
+
+        next();
     }
 
     function bindForms() {

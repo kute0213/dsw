@@ -47,25 +47,22 @@
   animation: pageIn 0.24s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .headline {
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
-.title {
-  margin: 0 0 8px;
-  font-size: 26px;
-  line-height: 1.35;
-  font-weight: 600;
+.owner {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
   word-break: break-word;
-}
-
-.meta {
-  font-size: 13px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.dot {
-  margin: 0 6px;
 }
 
 .messages {
@@ -132,12 +129,6 @@
   margin-top: 20px;
 }
 
-.actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 40px;
-}
-
 @keyframes pageIn {
   from {
     opacity: 0;
@@ -175,10 +166,6 @@
 
   .main {
     padding-top: 24px;
-  }
-
-  .title {
-    font-size: 22px;
   }
 
   .userBubble {

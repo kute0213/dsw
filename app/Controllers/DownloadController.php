@@ -16,7 +16,7 @@ final class DownloadController
         Response::json(['platforms' => DownloadService::publicTree()]);
     }
 
-    /** 安装包下载：文件名固定为雪花 ID + 原后缀 */
+    /** 安装包下载：磁盘文件名为雪花 ID，响应头使用自定义下载文件名 */
     public function file(array $params): void
     {
         $id = (string) ($params['id'] ?? '');

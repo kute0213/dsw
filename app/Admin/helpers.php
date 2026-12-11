@@ -42,7 +42,7 @@ function admin_url(array $params = []): string
         default => '/admin/',
     };
     $query = [];
-    foreach (['q', 'p', 'export', 'ok', 'err'] as $key) {
+    foreach (['q', 'p', 'sp', 'fp', 'export', 'ok', 'err'] as $key) {
         if (isset($params[$key]) && (string) $params[$key] !== '') {
             $query[$key] = (string) $params[$key];
         }

@@ -1,7 +1,9 @@
 <?php
 /** @var array $platforms */
-/** @var array $versions */
+/** @var array $list */
 /** @var array $user */
+$versions = $list['rows'] ?? [];
+$base = ['page' => 'downloads'];
 
 $hasAiKey = ($user['api_key'] ?? '') !== '';
 $accept = '.apk,.aab,.ipa,.exe,.msi,.dmg,.pkg,.zip,.7z,.rar,.tar,.gz,.tgz,.deb,.rpm,.appimage,.img,.iso';
@@ -208,3 +210,4 @@ $aiAttrs = ' data-ai-generate'
         <?php endif; ?>
     </section>
 <?php endforeach; ?>
+<?php require __DIR__ . '/_pager.php'; ?>

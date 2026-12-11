@@ -14,6 +14,117 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* 弹窗与独立下载页共用：顶部标签页 + 下方内容 */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-self: flex-start;
+  gap: 4px;
+  margin: -2px 0 12px;
+  padding: 4px;
+  border-radius: 12px;
+  background-color: var(--dsw-specific-sidebar-fill);
+}
+
+.tab {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition:
+    background-color var(--ds-transition-duration) var(--ds-ease-in-out),
+    color var(--ds-transition-duration) var(--ds-ease-in-out);
+
+  &:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
+  }
+}
+
+.tabActive {
+  background-color: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.panelBody {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scan {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 0 24px;
+  text-align: center;
+}
+
+.qrBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 264px;
+  height: 264px;
+  padding: 12px;
+  border-radius: 20px;
+  background-color: #fff;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+}
+
+.qr {
+  line-height: 0;
+
+  svg {
+    display: block;
+    width: 240px;
+    height: 240px;
+  }
+}
+
+.scanHint {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.scanUrl {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .navigation {
   display: flex;
   flex-direction: column;
@@ -243,5 +354,127 @@
   .downloadButton {
     height: 44px;
     font-size: 14px;
+  }
+
+  .tabs {
+    align-self: stretch;
+  }
+
+  .tab {
+    flex: 1;
+    text-align: center;
+  }
+
+  .panelBody {
+    flex-direction: column;
+  }
+
+  .qrBox {
+    width: 236px;
+    height: 236px;
+    padding: 10px;
+  }
+
+  .qr svg {
+    width: 216px;
+    height: 216px;
+  }
+}
+
+/* 独立下载页 /download：内容与弹窗完全一致，仅外层页面框架不同 */
+.page {
+  height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+}
+
+.pageTopbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 24px;
+  backdrop-filter: blur(12px);
+  background-color: color-mix(in srgb, var(--dsw-alias-bg-base) 82%, transparent);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.pageBrand {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  text-decoration: none;
+}
+
+.pageOpenApp {
+  padding: 6px 12px;
+  border-radius: 4096px;
+  color: var(--dsw-alias-brand-primary);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.pageMain {
+  width: min(100% - 32px, 760px);
+  margin: 0 auto;
+  padding: 32px 0 64px;
+}
+
+.pageCard {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: min(620px, calc(100vh - 168px));
+  min-height: 420px;
+  padding: 19px 24px 22px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 24px;
+  background-color: var(--dsw-alias-bg-layer-2);
+  animation: downloadPageIn 0.24s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes downloadPageIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pageCard {
+    animation: none;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .pageTopbar {
+    padding: 0 16px;
+  }
+
+  .pageMain {
+    width: 100%;
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .pageCard {
+    height: calc(100vh - 96px);
+    max-height: none;
+    min-height: 360px;
+    padding: 16px;
+    border-radius: 20px;
   }
 }

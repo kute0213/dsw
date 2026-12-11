@@ -39,6 +39,11 @@ final class AdminApi
             }
             try {
                 $action = (string) ($_POST['action'] ?? 'download_version_create');
+                if ($action === 'download_chunk') {
+                    // 大文件分片：每个请求都很小，不受 post_max_size 限制
+                    $received = DownloadService::saveChunk($_POST, $_FILES['chunk'] ?? null);
+                    Response::json(['ok' => true, 'received' => $received]);
+                }
                 if ($action === 'download_version_update') {
                     DownloadService::updateVersion(
                         (string) ($_POST['id'] ?? ''),
