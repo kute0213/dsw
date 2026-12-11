@@ -325,6 +325,8 @@ export const zh = {
   tokenUsageOutput: '输出 {count}',
   tokenUsageTitle: 'Token 用量',
   tokenUsageTotal: '合计',
+  tokenUsageEstimatedCost: '预计消费金额',
+  tokenUsageEstimatedNote: '按缓存未命中单价估算，实际费用以服务商账单为准',
   tokenUsageView: '查看',
   tokenUsageSessions: '会话数',
   tokenUsageMessages: '消息数',

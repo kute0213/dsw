@@ -56,17 +56,23 @@ export const SessionView = ({
   const usageConfig = useMemo(() => usageConfigFrom(siteInfo), [siteInfo])
   const { sessionUsage, lastUsage } = useMemo(() => {
     let total = emptyUsage(usageConfig)
-    let last: UsageBreakdown | null = null
-    for (const message of getVisibleMessages(session)) {
+    // 累计用量覆盖全部分支，与服务端保存的会话统计一致：
+    // 切换回答分支或继续生成只会增加历史，不会让总量变少。
+    for (const message of session.messages) {
       if (message.role !== 'assistant') {
         continue
       }
       const item = breakdownUsage(message.usage, usageConfig)
-      if (!item) {
-        continue
+      if (item) {
+        total = addUsage(total, item, usageConfig)
       }
-      total = addUsage(total, item, usageConfig)
-      last = item
+    }
+    // 「当前上下文」仍取可见分支的最后一轮回答
+    let last: UsageBreakdown | null = null
+    for (const message of getVisibleMessages(session)) {
+      if (message.role === 'assistant') {
+        last = breakdownUsage(message.usage, usageConfig) ?? last
+      }
     }
     return { sessionUsage: total, lastUsage: last }
   }, [session, usageConfig])

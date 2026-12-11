@@ -340,6 +340,8 @@ export const en = {
   tokenUsageOutput: 'Output {count}',
   tokenUsageTitle: 'Token usage',
   tokenUsageTotal: 'Total',
+  tokenUsageEstimatedCost: 'Estimated cost',
+  tokenUsageEstimatedNote: 'Estimated at the cache-miss input price; actual charges follow the provider bill.',
   tokenUsageView: 'View',
   tokenUsageSessions: 'Chats',
   tokenUsageMessages: 'Messages',

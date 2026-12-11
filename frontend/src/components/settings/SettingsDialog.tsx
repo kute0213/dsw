@@ -20,7 +20,9 @@ import {
 } from '../../services/chat/backup.js'
 import { changePassword, logout, renameUsername, useAuth } from '../../services/auth.js'
 import { deleteAccount, loadUsage, type UsageSummary } from '../../services/account.js'
+import { formatCost, usageConfigFrom } from '../../services/chat/usage.js'
 import { loadMyShares, revokeShare, type ShareSummary } from '../../services/chat/shares.js'
+import { useSite } from '../../services/site.js'
 import { formatDate } from '../../utils/format.js'
 import { copyText } from '../../utils/clipboard.js'
 import { useIsMobile } from '../../app/viewport.js'
@@ -976,6 +978,7 @@ const formatTokens = (value: number) => value.toLocaleString()
 /** Token 用量二级面板：总量、会话明细 */
 const UsageSetting = () => {
   const t = useTranslate()
+  const siteInfo = useSite((state) => state.info)
   const [usage, setUsage] = useState<UsageSummary | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -1010,10 +1013,15 @@ const UsageSetting = () => {
     )
   }
   const inputPercent = usage.totalTokens > 0 ? (usage.inputTokens / usage.totalTokens) * 100 : 0
+  // 服务端只按输入/输出汇总，这里全部输入按缓存未命中单价估算，作为消费金额上限参考
+  const config = usageConfigFrom(siteInfo)
+  const estimatedCost =
+    (usage.inputTokens * config.cacheMiss + usage.outputTokens * config.output) / 1_000_000
   return (
     <div className={styles.usage}>
       <div className={styles.usageStats}>
         {[
+          [t('tokenUsageEstimatedCost'), `¥${formatCost(estimatedCost)}`],
           [t('tokenUsageTotal'), formatTokens(usage.totalTokens)],
           [t('tokenUsageInputLabel'), formatTokens(usage.inputTokens)],
           [t('tokenUsageOutputLabel'), formatTokens(usage.outputTokens)],
@@ -1030,6 +1038,7 @@ const UsageSetting = () => {
         <span className={styles.tokenBarInput} style={{ width: `${inputPercent}%` }} />
         <span className={styles.tokenBarOutput} style={{ width: `${100 - inputPercent}%` }} />
       </div>
+      <div className={styles.usageNote}>{t('tokenUsageEstimatedNote')}</div>
       {usage.items.length === 0 ? (
         <div className={styles.shareEmpty}>{t('tokenUsageEmpty')}</div>
       ) : (

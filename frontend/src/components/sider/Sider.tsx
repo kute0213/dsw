@@ -38,7 +38,9 @@ import styles from './Sider.module.css'
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const siteName = useSite((state) => state.info?.siteName)
-  const isAppClient = useSite((state) => state.info?.isApp === true)
+  const isClientApp = useSite(
+    (state) => state.info?.isApp === true || state.info?.isDesktop === true
+  )
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const hasMore = useChatStore((state) => state.nextCursor !== null)
@@ -260,7 +262,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </div>
         ) : (
           <>
-            {isAppClient ? null : (
+            {isClientApp ? null : (
               <button
                 type="button"
                 className={styles.settings}

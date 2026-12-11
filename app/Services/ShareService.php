@@ -131,6 +131,11 @@ final class ShareService
                 $texts[] = (string) $block['text'];
             }
         }
+        // 快照本身已转为公开结构（只有 text），再次读取时分页逻辑必须保持幂等，
+        // 否则分享链接与「继续聊」都会丢掉 AI 回复。
+        if ($texts === [] && isset($message['text'])) {
+            $texts[] = (string) $message['text'];
+        }
         $output['text'] = implode("\n\n", $texts);
         return $output;
     }

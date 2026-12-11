@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-11 (shared replies, long-press menu, desktop client token, Markdown fix)
+
+- Shares: fixed public share pages and forked conversations missing AI replies. Snapshots are already stored in their public shape (AI text in `text`), but the paging read path re-converted messages from internal `blocks` and dropped the text. `publicMessage()` is now idempotent for public snapshots, so existing share links are restored too.
+- Session list: removed the three-dot button; long-press the session name (~450 ms) to open the rename / pin / share / batch-select / delete menu on mobile and desktop. The click that follows a long press is suppressed so it cannot accidentally open the session.
+- Client detection: added the same-style desktop token `DSWDesktopClient/1.0 (DeepSeekWebAPIChat)` alongside the APP token `DSWAppClient/1.0 (DeepSeekWebAPIChat)`. `/api/site` now exposes `platform=desktop`, `isDesktop`, and `desktopVersion`; the desktop client is a detection-only framework for now and also hides the "Download APP" entry.
+- Markdown: the parser now includes `micromark-extension-cjk-friendly`, relaxing emphasis delimiter rules at the lexer level when `**` is adjacent to CJK quotation marks or brackets. The renderer and streaming pipeline are unchanged.
+- Token usage: session cumulative usage now covers every branch, so switching branches or continuing generation never decreases it; current context still follows the visible branch.
+- Token usage page: added "Estimated cost", calculated from the cache-miss input price and output price in site settings, with a note that the provider bill is authoritative.
+- Updated front-end dependencies and rebuilt the static assets.
+
 ## 2026-12-11 (chunked uploads, standalone download page, paginated admin lists)
 
 - Fixed the `post_max_size` error when uploading an 80MB installer: files larger than 1MB are now sliced into 1MB chunks and posted to `/admin/api/downloads` (`action=download_chunk`), then merged on the server before the version row is written. Chunks are staged in `uploads/apps/.chunks/` and removed after merging, with leftovers older than 24 hours cleaned up automatically, so server `post_max_size` / `upload_max_filesize` no longer need to be raised for installer uploads.

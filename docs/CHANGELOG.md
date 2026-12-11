@@ -1,5 +1,15 @@
 # 更新日志
 
+## 2026-12-11（分享回复、长按菜单、桌面客户端标识与 Markdown 修复）
+
+- 分享会话：修复公开分享页与「继续聊」复制出的会话缺失 AI 回复的问题。根因是快照创建时已转成公开结构（AI 内容在 `text`），读取分页时又按内部 `blocks` 二次转换导致丢失；`publicMessage()` 现在对公开快照保持幂等，已有分享链接也一并恢复。
+- 会话列表：删除三个点按钮，长按会话名称约 450ms 打开重命名 / 置顶 / 分享 / 批量选择 / 删除菜单，移动端与桌面端一致；抬手后的 click 会被拦截，避免误进入会话。
+- 客户端识别：在 APP 的 `DSWAppClient/1.0 (DeepSeekWebAPIChat)` 之外新增同风格桌面标识 `DSWDesktopClient/1.0 (DeepSeekWebAPIChat)`，`/api/site` 增加 `platform=desktop` / `isDesktop` / `desktopVersion`；桌面客户端当前仅提供识别框架，并和 APP 一样隐藏「下载 APP」入口。
+- Markdown：解析器接入 `micromark-extension-cjk-friendly`，在词法层放宽 CJK 文本中 `**` 紧邻引号、括号等标点的定界符规则，修复加粗偶尔原样显示；渲染器与流式链路不变。
+- Token 用量：会话累计用量改为统计全部分支，切换回答分支或继续生成时只增不减；「当前上下文」仍按可见分支计算。
+- Token 用量页：新增「预计消费金额」，按站点设置的缓存未命中输入单价与输出单价估算，并注明实际费用以服务商账单为准。
+- 更新前端依赖并重新构建静态资源。
+
 ## 2026-12-11（大文件分片上传、独立下载页与分段加载）
 
 - 修复 80MB 安装包上传提示 `post_max_size` 限制：管理后台上传安装包时，超过 1MB 的文件自动按 1MB 切片上传到 `/admin/api/downloads`（`action=download_chunk`），服务端合并后再写入版本记录；分片暂存于 `uploads/apps/.chunks/`，合并成功后立即清理，超过 24 小时的残留也会自动回收。这样不再依赖服务器调大 `post_max_size` / `upload_max_filesize`。

@@ -739,6 +739,13 @@ a.shareTitleLink:hover {
   color: var(--dsw-alias-label-tertiary);
 }
 
+.usageNote {
+  margin-top: -4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .usageList {
   display: flex;
   flex-direction: column;

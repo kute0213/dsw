@@ -5,6 +5,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { mathFromMarkdown } from 'mdast-util-math'
 import { gfm } from 'micromark-extension-gfm'
 import { math } from 'micromark-extension-llm-math'
+import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 import type { Source } from '../chat/view.js'
 
 /** 正文里的 [citation:N]，已换成对应来源 */
@@ -40,6 +41,9 @@ export function toMdAst(
       // codeIndented 语法导致有前导空格的列表无法正常渲染
       { ...gfm(), disable: { null: ['codeIndented'] } },
       math({ singleDollarTextMath: true }),
+      // CommonMark 的强调定界符规则会拒绝 ** 紧邻中文引号/括号等标点的情况，
+      // 由该扩展在词法层放宽 CJK 边界，从根源修复 ** 有时原样显示的问题。
+      cjkFriendlyExtension(),
     ],
     mdastExtensions: [gfmFromMarkdown(), mathFromMarkdown()],
   })

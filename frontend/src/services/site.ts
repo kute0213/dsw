@@ -17,10 +17,15 @@ export type SiteInfo = {
   sharePageSize?: number
   sessionPageSize?: number
   outlinePageSize?: number
-  /** 客户端识别：APP 端使用固定 User-Agent 标识 DSWAppClient/1.0 (DeepSeekWebAPIChat) */
-  platform?: 'web' | 'app'
+  /**
+   * 客户端识别：APP 端使用固定 User-Agent 标识 DSWAppClient/1.0 (DeepSeekWebAPIChat)，
+   * 桌面客户端使用 DSWDesktopClient/1.0 (DeepSeekWebAPIChat)。
+   */
+  platform?: 'web' | 'app' | 'desktop'
   isApp?: boolean
+  isDesktop?: boolean
   appVersion?: string | null
+  desktopVersion?: string | null
 }
 
 type SiteState = { info: SiteInfo | null }
@@ -39,6 +44,9 @@ export const useSite = create<SiteState>(() => ({ info: initialInfo }))
 
 /** 当前是否运行在 APP 容器内，用于后续按端区分能力（暂不改变界面）。 */
 export const isApp = () => useSite.getState().info?.isApp === true
+
+/** 当前是否运行在桌面客户端内；桌面端由固定 UA 识别，暂只隐藏下载入口。 */
+export const isDesktop = () => useSite.getState().info?.isDesktop === true
 
 let loading: Promise<void> | null = null
 
