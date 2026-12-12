@@ -64,17 +64,38 @@ final class Schema
         // 迁移可能遍历所有历史会话，临时取消执行时间限制（install.php 与首次连接都会走这里）
         @set_time_limit(0);
 
-        $ok = self::createTables($pdo);
-        $ok = self::seedDownloadPlatforms($pdo) && $ok;
-        // 先补齐新增列（如 download_name），旧数据迁移才能直接写入完整字段
-        $ok = self::addColumns($pdo) && $ok;
-        $ok = self::migrateAppDownloads($pdo) && $ok;
-        $ok = self::backfillDownloadNames($pdo) && $ok;
-        $ok = self::normalizeDownloadFiles($pdo) && $ok;
-        // 附件物理名统一为雪花 ID，会话 JSON 迁移时才能顺带改写附件引用
-        $ok = self::migrateLegacyFileIds($pdo) && $ok;
-        $ok = self::migrateSessionMessages($pdo) && $ok;
-        $ok = self::ensureCharset($pdo) && $ok;
+        // 多个并发请求同时发现旧版本时，用命名锁串行迁移，避免两套迁移交错写库
+        $lockName = 'dsw:schema:' . self::VERSION;
+        $acquired = false;
+        try {
+            $lock = $pdo->prepare('SELECT GET_LOCK(?, 60)');
+            $lock->execute([$lockName]);
+            $acquired = (int) $lock->fetchColumn() === 1;
+        } catch (\Throwable) {
+            // 无 GET_LOCK 权限时退化为「谁先跑到算谁的」，仍然靠幂等语句兜底
+        }
+        if ($acquired && !$force && is_file($marker)
+            && trim((string) @file_get_contents($marker)) === self::VERSION) {
+            // 等锁期间别的请求已经完成迁移
+            self::releaseLock($pdo, $lockName);
+            return true;
+        }
+
+        try {
+            $ok = self::createTables($pdo);
+            $ok = self::seedDownloadPlatforms($pdo) && $ok;
+            // 先补齐新增列（如 download_name），旧数据迁移才能直接写入完整字段
+            $ok = self::addColumns($pdo) && $ok;
+            $ok = self::migrateAppDownloads($pdo) && $ok;
+            $ok = self::backfillDownloadNames($pdo) && $ok;
+            $ok = self::normalizeDownloadFiles($pdo) && $ok;
+            // 附件物理名统一为雪花 ID，会话 JSON 迁移时才能顺带改写附件引用
+            $ok = self::migrateLegacyFileIds($pdo) && $ok;
+            $ok = self::migrateSessionMessages($pdo) && $ok;
+            $ok = self::ensureCharset($pdo) && $ok;
+        } finally {
+            self::releaseLock($pdo, $lockName);
+        }
 
         if ($ok) {
             $dir = dirname($marker);
@@ -86,6 +107,15 @@ final class Schema
             Log::write('schema', '结构自愈未完全成功，请检查数据库账号是否具备 CREATE / ALTER 权限');
         }
         return $ok;
+    }
+
+    private static function releaseLock(PDO $pdo, string $name): void
+    {
+        try {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$name]);
+        } catch (\Throwable) {
+            // 连接结束时命名锁会自动释放
+        }
     }
 
     /** 按 schema.sql 建表；逐条执行，单条失败不影响其他表。 */
