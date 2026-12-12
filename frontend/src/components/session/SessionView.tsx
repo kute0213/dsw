@@ -29,6 +29,7 @@ import { MessageList } from '../messages/MessageList.js'
 import { MessageNavigator } from '../messages/MessageNavigator.js'
 import { ScrollToBottomButton } from '../messages/ScrollToBottomButton.js'
 import { ShareDialog } from '../share/ShareDialog.js'
+import { EditableTitle } from './EditableTitle.js'
 import { MobileHeader } from './MobileHeader.js'
 import styles from './SessionView.module.css'
 
@@ -150,9 +151,11 @@ export const SessionView = ({
         <MobileHeader title={title} onShare={loggedIn ? startShare : undefined} />
       ) : (
         <div className={styles.header}>
-          <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>
-            {title}
-          </div>
+          <EditableTitle
+            sessionId={session.id}
+            title={title}
+            className={siderCollapsed ? styles.withCollapsedSider : undefined}
+          />
           {loggedIn ? (
             <div className={styles.headerActions}>
               <IconButton

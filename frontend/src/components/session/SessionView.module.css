@@ -15,16 +15,6 @@
   background: var(--dsw-alias-bg-base);
 }
 
-.title {
-  max-width: 480px;
-  padding: 8px 12px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: var(--dsw-font-s-strong-14);
-  color: var(--dsw-alias-label-primary);
-}
-
 .withCollapsedSider {
   margin-left: 113px;
 }

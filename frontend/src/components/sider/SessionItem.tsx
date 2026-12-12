@@ -4,6 +4,7 @@ import { useTranslate } from '../../i18n/index.js'
 import {
   IconCheckOutline16,
   IconEditOutline16,
+  IconEllipsisOutline16,
   IconPinOutline16,
   IconShareOutline16,
   IconSliderOutline16,
@@ -12,6 +13,7 @@ import {
 import { renameSession, selectSession, togglePinned } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { useSite } from '../../services/site.js'
+import { IconButton } from '../base/IconButton.js'
 import { Menu } from '../base/Menu.js'
 import styles from './SessionItem.module.css'
 
@@ -69,16 +71,7 @@ export const SessionItem = memo(function SessionItem({
     }, LONG_PRESS_DELAY)
   }
 
-  /** 网页端与桌面客户端不响应长按，改用右键打开同一菜单 */
-  const openFromContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    if (isAppClient || event.button !== 2) {
-      return
-    }
-    longPressAt.current = 0
-    setMenuPoint({ x: event.clientX, y: event.clientY })
-    setMenuOpen(true)
-  }
+
 
   if (editing && !batch) {
     const finish = (title: string) => {
@@ -146,7 +139,7 @@ export const SessionItem = memo(function SessionItem({
       onPointerUp={clearPress}
       onPointerLeave={clearPress}
       onPointerCancel={clearPress}
-      onContextMenu={openFromContextMenu}
+      onContextMenu={isAppClient ? (event) => event.preventDefault() : undefined}
       onClick={() => {
         if (Date.now() - longPressAt.current < 800) {
           return
@@ -172,7 +165,7 @@ export const SessionItem = memo(function SessionItem({
           <IconPinOutline16 />
         </span>
       ) : null}
-      {batch ? (
+      {batch || !isAppClient ? (
         <div className={styles.title}>{displayTitle}</div>
       ) : (
         <Menu
@@ -184,6 +177,20 @@ export const SessionItem = memo(function SessionItem({
         >
           {() => <span className={styles.title}>{displayTitle}</span>}
         </Menu>
+      )}
+      {batch || isAppClient ? null : (
+        <div className={styles.action} onClick={(event) => event.stopPropagation()}>
+          <Menu options={options}>
+            {({ toggle }) => (
+              <IconButton
+                size="m"
+                icon={<IconEllipsisOutline16 />}
+                aria-label={t('more')}
+                onClick={toggle}
+              />
+            )}
+          </Menu>
+        </div>
       )}
     </div>
   )

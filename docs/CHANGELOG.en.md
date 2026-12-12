@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 (per-client session menus and inline title editing)
+
+- Restored the three-dot session button for the web UI and desktop client. It appears on hover, focus, or for the selected session and opens the same rename / pin / share / batch-select / delete menu as mobile. The mobile client keeps long-press only and hides the three-dot button.
+- The conversation title at the top-left is now directly editable: hover shows a soft rounded background, click edits in place, the input grows with its content, Enter or blur saves, and Esc cancels. It still uses `renameSession` for optimistic local updates and server sync.
+
 ## 2026-12-12 (long-press menu positioning and client gating)
 
 - The session long-press menu is now positioned from the pointer's viewport coordinates (`useAnchoredPosition` gained a `point` option) instead of measuring the title element in real time. Scrolling, resize, or layout reflow can no longer move it elsewhere; it opens exactly at the finger and flips/clamps near viewport edges.

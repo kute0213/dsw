@@ -82,6 +82,28 @@
   line-height: 18px;
 }
 
+/* 网页端与桌面客户端的「更多」按钮：悬停或选中时显示 */
+.action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+@media (hover: hover) {
+  .action {
+    opacity: 0;
+    transition: opacity 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .item:hover .action,
+  .item:focus-within .action,
+  .item.active .action,
+  .item.selected .action {
+    opacity: 1;
+  }
+}
+
 .renameInput {
   box-sizing: border-box;
   width: 100%;
