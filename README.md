@@ -44,36 +44,58 @@
 
 ## 目录结构
 
+顶层只有「入口文件 + 六个职责单一的目录」：配置在 `uploads/config`（安装生成）、数据库结构在 `app/Install/schema.sql`、前端源码在 `frontend`、构建产物在 `static`，不再有独立的 `config/`、`database/`、`admin/`、`install/` 目录。
+
 ```text
 .
 ├── index.php              # 唯一 PHP 入口：首页输出 + API 路由 + 安装/文档/后台/404 分发
-├── index.html             # 前端构建产物（由 frontend 构建生成）
+├── index.html             # 前端构建产物（由 frontend 构建生成，勿手改）
 ├── .htaccess              # Apache 重写与安全规则（唯一保留在根目录的运行期文件）
 ├── .gitignore             # 运行期数据、依赖与临时归档的忽略规则
 ├── LICENSE                # MIT 许可
-├── static/                # 前端构建产物（css / js / media）+ site/（站点图标、共享样式、后台样式与脚本、字体）
-├── app/                   # 全部后端业务代码（按模块分类）
+├── app/                   # 全部后端代码（PHP），Web 层禁止直接访问
 │   ├── Admin/             # 管理后台：入口、视图辅助、写操作、JSON 接口、导出与 pages 模板
 │   ├── Controllers/       # API 控制器（统一 JSON 通信）
 │   ├── Services/          # 会话、附件、导入、验证码、首页渲染、后台数据
-│   ├── Support/           # 配置、数据库、认证、雪花、请求响应、语言文件读取
+│   ├── Support/           # 配置读取、数据库连接、认证、雪花、请求响应、结构迁移
 │   ├── Views/             # 服务端渲染的公共页面（404.html）
-│   ├── Install/           # 安装向导逻辑与建表脚本
+│   ├── Install/           # 安装向导 install.php + 建表脚本 schema.sql（数据库结构的唯一来源）
 │   ├── lang/              # 站点文案（zh-CN.php / en-US.php）
 │   └── Dev/               # PHP 内置服务器开发路由
-├── docs/                  # 中英文 Markdown 文档 + index.php 兼容入口
-├── scripts/               # 配置与部署杂物（nginx-vhost.conf、user.ini、cleanup-legacy.sh、offline.html），禁止被 PHP 引用
-├── frontend/              # 官方前端源码（独立构建）
-└── uploads/               # 运行期数据（不入库）
-    ├── config/            # config.php、installed.lock（安装生成）
+├── frontend/              # 前端源码（React + TypeScript，独立构建）
+├── static/                # 对外静态资源
+│   ├── css/ js/ media/    # 前端构建产物
+│   └── site/              # 手写站点资源：ui.css（公共设计令牌）、admin.css / admin.js、图标、字体
+├── docs/                  # 文档（纯 Markdown，不含任何 PHP 文件）
+├── scripts/               # 部署与运维（不参与运行，Web 层禁止访问）
+│   ├── nginx-vhost.conf   # Nginx 站点示例（伪静态、PHP 转发、缓存与安全规则）
+│   ├── user.ini           # PHP 上传 / 超时限制示例（需要时复制到站点根目录）
+│   ├── cleanup-legacy.sh  # 清理旧版本遗留在根目录的 database/ admin/ install/ config/
+│   └── offline.html       # 客户端连不上服务端时展示的静态页（样式内联、无状态码）
+└── uploads/               # 运行期数据（不入库，需整目录可写）
+    ├── config/            # config.php、installed.lock、schema.version：安装与升级生成
     ├── logs/              # 应用日志
     ├── cache/site-icons/  # 联网搜索结果的站点图标服务端缓存
-    ├── apps/              # 管理后台上传的 APP 安装包
+    ├── apps/              # 管理后台上传的 APP 安装包（雪花 ID 命名，无后缀）
     ├── attachments/{用户ID}/{附件ID}
     └── staging/{用户ID}/  # 历史导入暂存
 ```
 
-> 结构与通信约定：前端只有一个 React 应用，所有动态数据统一通过 `/api/*` 的 JSON 接口读写；后端只有一个 `index.php` 主入口，管理后台作为 `app/Admin` 模块挂在 `/admin/`，页面间切换使用局部 HTML 片段（`X-Admin-Partial: 1`）。`scripts/` 只放部署示例与杂物，**任何 PHP 代码都不得引用**，并在 Web 层禁止直接访问。
+### 关键位置速查
+
+| 想找什么 | 位置 |
+| --- | --- |
+| 站点配置（数据库账号、站点名等） | `uploads/config/config.php`（安装向导生成，不入库） |
+| 数据库表结构与升级迁移 | `app/Install/schema.sql` + `app/Support/Schema.php` |
+| API 路由表 | 根目录 `index.php` |
+| 后端业务逻辑 | `app/Controllers`（接口）、`app/Services`（领域）、`app/Support`（基础设施） |
+| 管理后台 | `app/Admin`（逻辑）+ `static/site/admin.css` / `admin.js`（样式与交互） |
+| 前端页面与组件 | `frontend/src` |
+| 前端构建产物 | `static/css`、`static/js`、`static/media`、根目录 `index.html` |
+| 部署配置与运维脚本 | `scripts/` |
+| 文档 | `docs/`（索引见 `docs/README.md`） |
+
+> 结构与通信约定：前端只有一个 React 应用，所有动态数据统一通过 `/api/*` 的 JSON 接口读写；后端只有一个 `index.php` 主入口，管理后台作为 `app/Admin` 模块挂在 `/admin/`，页面间切换使用局部 HTML 片段（`X-Admin-Partial: 1`）。`scripts/` 只放部署示例与运维脚本，**任何 PHP 代码都不得引用**，并在 Web 层禁止直接访问。
 
 ## 环境要求
 
@@ -290,7 +312,7 @@ server {
 
 ## 403 排查
 
-- `/docs` 或 `/admin` 返回 403：通常是目录没有默认首页，同时服务器未启用 URL 重写。管理后台与安装向导已合并进 `app/Admin`、`app/Install`，由唯一入口 `index.php` 分发；`docs/index.php` 仅用于文档目录的无重写兜底。
+- `/docs` 或 `/admin` 返回 403：通常是服务器没有开启 URL 重写，真实目录被直接命中。管理后台、安装向导、文档页都已合并进 `app/`，统一由根目录唯一入口 `index.php` 按路径分发，**不存在任何目录兜底首页**；请按上文启用 `mod_rewrite`（Apache）或 `try_files`（Nginx）。
 - Apache：确认虚拟主机 `AllowOverride All` 且已启用 `mod_rewrite`；修改后重启 Apache。`/docs`、`/admin`、`/install` 均由 `.htaccess` 转发到 `index.php`。
 - Nginx：直接使用上方完整配置，`/docs`、`/admin`、`/share` 等前缀都已显式交给 `index.php`，不依赖目录索引。
 - 仍然 403 时检查目录权限：Web 用户需要可读 `docs/`、`app/`，`uploads/` 需要可写。

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-12 (project structure consolidation)
+
+- Directory responsibilities are now fixed and documented: the top level holds only entry files plus `app/`, `frontend/`, `static/`, `docs/`, `scripts/`, and `uploads/`. Configuration lives in `uploads/config/config.php`, the schema in `app/Install/schema.sql`, the admin console in `app/Admin/`, the installer in `app/Install/`, front-end source in `frontend/`, and build output in `static/`. Standalone `config/`, `database/`, `admin/`, and `install/` directories no longer exist.
+- Removed the `docs/index.php` directory fallback: `docs/` now contains Markdown only, and `/docs` is dispatched by the root entry by path like every other page (consistent with the no-query-string, no-directory-fallback rule).
+- `scripts/` is now explicitly deployment and operations only: `nginx-vhost.conf` (rewrite sample), `user.ini` (upload/timeout sample), `cleanup-legacy.sh` (removes legacy directories), and `offline.html` (client offline page). It is blocked from web access and must never be referenced by PHP.
+- Deleted the stale `trae/agent-Auk3vS` branch locally and on the remote so a workspace can never fall back to the old layout (which still had `config/`, `database/`, `admin/` and no `scripts/`).
+- README and the development guidelines gained a "where things live" table covering configuration, schema, front-end source and output, scripts, and documentation.
+
 ## 2026-12-12 (message and database rework, undo fix, concurrency hardening)
 
 - Routing: removed the `index.php?_r=...` query-string fallback; the server now dispatches on `REQUEST_URI` only. Front-end requests, `.htaccess`, the Nginx sample, and `app/Dev/router.php` were updated together. A 404 or HTML response under `/api/*` now means rewrites are missing; there is no automatic downgrade.

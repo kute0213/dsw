@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2026-12-12（项目结构收敛）
+
+- 目录职责固定并与文档对齐：顶层只有入口文件与 `app/`、`frontend/`、`static/`、`docs/`、`scripts/`、`uploads/` 六个目录。配置在 `uploads/config/config.php`、数据库结构在 `app/Install/schema.sql`、后台在 `app/Admin/`、安装向导在 `app/Install/`、前端源码在 `frontend/`、构建产物在 `static/`，不再存在独立的 `config/`、`database/`、`admin/`、`install/` 目录。
+- 删除 `docs/index.php` 目录兜底入口：文档目录只放 Markdown，`/docs` 与其他页面一样由根入口按路径分发（与「不使用查询串/目录兜底」的约定一致）。
+- `scripts/` 明确为部署与运维专用：`nginx-vhost.conf`（伪静态示例）、`user.ini`（上传与超时示例）、`cleanup-legacy.sh`（清理旧版本遗留目录）、`offline.html`（客户端离线页），Web 层禁止访问、PHP 不得引用。
+- 清理过期分支 `trae/agent-Auk3vS`（本地与远端均已删除），避免工作区被切回旧结构（那里还有 `config/`、`database/`、`admin/` 且没有 `scripts/`）。
+- README 与开发规范新增「关键位置速查」表，说明配置、数据库结构、前端源码与产物、脚本、文档分别在哪里。
+
 ## 2026-12-12（消息与数据库重构、撤销修复、并发加固）
 
 - 路由：删除 `index.php?_r=...` 查询串兜底，服务端只按 `REQUEST_URI` 的路径分发；前端请求、`.htaccess`、Nginx 示例与 `app/Dev/router.php` 同步调整。`/api/*` 返回 404 或 HTML 现在等同于伪静态未配置，不再自动降级。
