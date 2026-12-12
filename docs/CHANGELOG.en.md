@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12 (long-press menu positioning and client gating)
+
+- The session long-press menu is now positioned from the pointer's viewport coordinates (`useAnchoredPosition` gained a `point` option) instead of measuring the title element in real time. Scrolling, resize, or layout reflow can no longer move it elsewhere; it opens exactly at the finger and flips/clamps near viewport edges.
+- Long-press is enabled only in the mobile client (`/api/site` returns `isApp=true`). The web UI and desktop client no longer register the long-press timer; both open the same menu with a right-click to avoid accidental triggers. The APP keeps long-press and suppresses the native context menu.
+
 ## 2026-12-11 (shared replies, long-press menu, desktop client token, Markdown fix)
 
 - Shares: fixed public share pages and forked conversations missing AI replies. Snapshots are already stored in their public shape (AI text in `text`), but the paging read path re-converted messages from internal `blocks` and dropped the text. `publicMessage()` is now idempotent for public snapshots, so existing share links are restored too.

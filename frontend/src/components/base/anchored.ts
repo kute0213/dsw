@@ -47,6 +47,11 @@ export type AnchoredOptions = {
    * 旧位置绘制一帧再回弹，所以需要这个同步入口。
    */
   measureKey?: unknown
+  /**
+   * 直接用视口坐标定位（如长按手指位置）。给出时不再测量触发元素，
+   * 避免滚动容器或布局变化导致浮层跑到别处。
+   */
+  point?: { x: number; y: number } | null
 }
 
 const clampLeft = (left: number, width: number) =>
@@ -93,6 +98,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     minSpace = 160,
     measureFirstChild = false,
     measureKey,
+    point,
   }: AnchoredOptions = {}
 ) => {
   const anchorRef = useRef<T | null>(null) as MutableRefObject<T | null>
@@ -125,10 +131,22 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
   const update = useCallback(() => {
     const anchor = getAnchor()
     const floating = floatingRef.current
-    if (!anchor || !floating) {
+    if (!floating || (!point && !anchor)) {
       return
     }
-    const rect = anchor.getBoundingClientRect()
+    const rect: DOMRect = point
+      ? ({
+          top: point.y,
+          bottom: point.y,
+          left: point.x,
+          right: point.x,
+          width: 0,
+          height: 0,
+          x: point.x,
+          y: point.y,
+          toJSON: () => ({}),
+        } as DOMRect)
+      : anchor!.getBoundingClientRect()
     const spaceAbove = rect.top - offset - VIEWPORT_PADDING
     const spaceBelow = window.innerHeight - rect.bottom - offset - VIEWPORT_PADDING
 
@@ -154,7 +172,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
       right: Math.max(VIEWPORT_PADDING, window.innerWidth - rect.right),
       maxHeight: height,
     })
-  }, [align, alignOffset, applyPosition, floatingRef, getAnchor, maxHeight, minSpace, offset, side])
+  }, [align, alignOffset, applyPosition, floatingRef, getAnchor, maxHeight, minSpace, offset, point, side])
 
   // 打开时与内容变化时同步测量，必须在绘制前完成
   useLayoutEffect(() => {

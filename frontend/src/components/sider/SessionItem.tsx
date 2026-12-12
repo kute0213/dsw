@@ -11,6 +11,7 @@ import {
 } from '../base/icons.js'
 import { renameSession, selectSession, togglePinned } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
+import { useSite } from '../../services/site.js'
 import { Menu } from '../base/Menu.js'
 import styles from './SessionItem.module.css'
 
@@ -37,9 +38,12 @@ export const SessionItem = memo(function SessionItem({
   onBatchSelect?: () => void
 }) {
   const t = useTranslate()
+  const isAppClient = useSite((state) => state.info?.isApp === true)
   const [editing, setEditing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null)
   const pressTimer = useRef<number | null>(null)
+  const pressPoint = useRef<{ x: number; y: number } | null>(null)
   const longPressAt = useRef(0)
   const displayTitle = session.title || t('untitledChat')
 
@@ -50,17 +54,30 @@ export const SessionItem = memo(function SessionItem({
     }
   }
 
-  /** 移动端/桌面端统一：长按会话名称等同于点击原来的三个点按钮 */
-  const startPress = () => {
-    if (batch) {
+  /** 长按只在移动客户端启用：记住按下的坐标，菜单固定从手指处展开 */
+  const startPress = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isAppClient || batch) {
       return
     }
+    pressPoint.current = { x: event.clientX, y: event.clientY }
     clearPress()
     pressTimer.current = window.setTimeout(() => {
       // 记录长按时间，抬手后紧跟的 click 据此拦截，避免误进入会话
       longPressAt.current = Date.now()
+      setMenuPoint(pressPoint.current)
       setMenuOpen(true)
     }, LONG_PRESS_DELAY)
+  }
+
+  /** 网页端与桌面客户端不响应长按，改用右键打开同一菜单 */
+  const openFromContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    if (isAppClient || event.button !== 2) {
+      return
+    }
+    longPressAt.current = 0
+    setMenuPoint({ x: event.clientX, y: event.clientY })
+    setMenuOpen(true)
   }
 
   if (editing && !batch) {
@@ -129,7 +146,7 @@ export const SessionItem = memo(function SessionItem({
       onPointerUp={clearPress}
       onPointerLeave={clearPress}
       onPointerCancel={clearPress}
-      onContextMenu={(event) => event.preventDefault()}
+      onContextMenu={openFromContextMenu}
       onClick={() => {
         if (Date.now() - longPressAt.current < 800) {
           return
@@ -162,6 +179,7 @@ export const SessionItem = memo(function SessionItem({
           options={options}
           open={menuOpen}
           onOpenChange={setMenuOpen}
+          point={menuPoint}
           anchorClassName={styles.titleAnchor}
         >
           {() => <span className={styles.title}>{displayTitle}</span>}

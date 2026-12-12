@@ -19,12 +19,14 @@ export const Menu = ({
   open: controlledOpen,
   onOpenChange,
   anchorClassName,
+  point,
 }: {
   options: MenuOption[]
   children: (props: { open: boolean; toggle: () => void }) => ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
   anchorClassName?: string
+  point?: { x: number; y: number } | null
 }) => {
   const [innerOpen, setInnerOpen] = useState(false)
   const open = controlledOpen ?? innerOpen
@@ -38,7 +40,7 @@ export const Menu = ({
   // 左侧对齐并再左移 5px，让菜单文字与触发元素图标对齐
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
     open,
-    { align: 'start', alignOffset: -5, offset: 4 }
+    { align: 'start', alignOffset: point ? 0 : -5, offset: point ? 6 : 4, point }
   )
   useDismiss(open, [anchorRef, floatingRef], close)
 
