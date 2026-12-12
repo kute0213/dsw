@@ -249,7 +249,8 @@ final class AdminService
         if (!$row) {
             return null;
         }
-        $row['data'] = json_decode((string) $row['data'], true) ?: [];
+        // 消息已按行存放，这里还原成后台页面使用的会话结构
+        $row['data'] = SessionStore::load((string) $row['user_id'], (string) $row['id']) ?? [];
         return $row;
     }
 

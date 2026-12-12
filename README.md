@@ -4,7 +4,10 @@
 
 ## 功能
 
-- 自建账号系统：注册、登录、退出、修改密码、修改用户名；用户、会话、消息 ID 全部使用雪花算法。
+- 自建账号系统：注册、登录、退出、修改密码、修改用户名；用户、会话、消息、附件、分享口令 ID 全部使用同一套雪花算法。
+- 统一 ID 与消息序：会话消息使用全局雪花 ID，并额外带一个「会话内递增序列」（`messages.seq`），负责排序与分页；撤销、翻页、导入都以它为准，不依赖时间戳先后。
+- 附件存储：磁盘物理文件名就是雪花 ID 且**不带任何扩展名**（`uploads/attachments/{用户ID}/{文件ID}`），原始文件名、大小、MIME 只存在数据库里，下载 / 预览时按记录还原成用户上传时的名字与扩展名。
+- 并发一致性：雪花 ID 由数据库行锁一次预留一批（遇到死锁 / 锁等待自动重试，时钟回拨也不重复），同一会话的保存按会话行锁严格串行，附件上传写随机临时文件后原子改名，历史导入按账号加锁，撤销与统计重算在同一个事务里完成；AI 请求与流式返回各自独立连接，互不共享状态。
 - 图形验证码：注册与登录在提交表单后弹出统一验证码弹窗，管理后台登录保留内嵌验证码；统一由 `Captcha` 服务生成 / 校验 / 销毁，一次性消费、5 分钟过期。
 - 服务协议：统一由 `/docs` 文档页承载（`/terms`、`/terms.html` 会自动跳转到 `用户协议.md`），登录 / 注册时必须勾选「已阅读并同意服务协议」。
 - 未登录也可以直接进入聊天页面；发送消息、上传附件或使用语音时提示登录，并在设置中打开登录 / 注册页，登录后草稿保留。
@@ -24,7 +27,7 @@
 - 对话搜索：侧边栏搜索按钮支持按标题与消息正文检索全部会话；弹窗顶部输入，输入关键词后才展开结果框，点击结果直接打开命中消息所在的 10 条窗口并定位高亮；会话尚未出现在侧边栏分页中时会自动补入列表，目标消息未加载时直接拉取它所在的消息集。
 - 会话批量管理：侧边栏「最近」标题右侧的滑块图标进入多选模式，会话前出现圆形复选框，新建对话变为「选择对话 + 关闭」，底部设置替换为置顶与删除，支持全选 / 取消全选与批量置顶 / 删除。
 - 会话置顶：会话菜单支持置顶（空心图钉图标）/ 取消置顶、分享与多选，置顶会话固定排在列表最前。
-- 撤销某轮对话：只在用户发送的消息操作区提供横向大回旋箭头图标按钮，与复制、编辑等操作并排且不再显示文字，也不再重复出现在 AI 回答上；确认后删除该轮提问、回答及其后的所有消息（含其他分支），并立即同步服务端。
+- 撤销某轮对话：只在用户发送的消息操作区提供横向大回旋箭头图标按钮，与复制、编辑等操作并排且不再显示文字，也不再重复出现在 AI 回答上；确认后由服务端在单个事务内删除该轮提问、回答及其后的所有消息（含其他分支），并重新计算会话统计，前端不再需要先补齐全部分页，因此不会出现聊天记录反复滚动或撤销失败。
 - Token 用量浮层：AI 回答操作区新增空心数据库图标，点击展示「本轮消耗额度」——按缓存命中、缓存未命中、输出三档列出单价、用量与金额（单价由后台站点设置维护），底部提示「截止到本轮，上下文已占用 X%」；无用量记录时不显示入口。
 - 上下文查看：输入框下方「内容由 AI 生成」小字旁的数据库图标入口，浮层中展示整个会话的累计 Token 明细（缓存命中 / 未命中 / 输出与合计费用）以及当前上下文占用比例；会话累计值统计全部分支，切换回答分支或继续生成时只增不减，当前上下文仍按可见分支计算；该行固定高度，按钮出现或消失时页面不再上下跳动。
 - 文档路由：`/docs` 左侧文档列表复刻会话列表的结构、悬停过渡、移动端抽屉与响应式行为；列表通过 `GET /api/docs` 只加载元数据，选中文档后再用 `GET /api/docs/{name}` 按需加载正文并缓存，不再一次性下发全部 Markdown；入口统一由 `index.php` 分发，中英文文档采用 `名称.md` / `名称.en.md` 命名，按当前界面语言自动选择对应版本。
@@ -59,7 +62,7 @@
 │   ├── lang/              # 站点文案（zh-CN.php / en-US.php）
 │   └── Dev/               # PHP 内置服务器开发路由
 ├── docs/                  # 中英文 Markdown 文档 + index.php 兼容入口
-├── scripts/               # 配置与部署杂物（nginx-vhost.conf、user.ini、cleanup-legacy.sh），禁止被 PHP 引用
+├── scripts/               # 配置与部署杂物（nginx-vhost.conf、user.ini、cleanup-legacy.sh、offline.html），禁止被 PHP 引用
 ├── frontend/              # 官方前端源码（独立构建）
 └── uploads/               # 运行期数据（不入库）
     ├── config/            # config.php、installed.lock（安装生成）
@@ -90,7 +93,12 @@
 4. 安装完成后访问 `/` 即可直接进入聊天；未登录时发送消息会引导在设置中登录 / 注册。管理员访问 `/admin/` 登录后台。
 5. 导入历史、上传大附件需要更高的 PHP 限制：根目录已不放置 `.user.ini`，示例在 `scripts/user.ini`（复制为站点根目录的 `.user.ini` 即生效）；使用 `scripts/nginx-vhost.conf` 时已通过 `fastcgi_param PHP_VALUE` 设置 512M / 900s，面板站点请在「PHP 配置」中同步，Nginx 还需 `client_max_body_size 512m;`。管理后台上传软件安装包时，超过 1MB 的文件会自动切成 1MB 分片上传再合并，因此即使服务器仍保持默认的 `post_max_size` / `upload_max_filesize` 也能上传大安装包。
 6. 从旧版本升级：先执行 `sh scripts/cleanup-legacy.sh`，删除根目录遗留的 `database/`、`admin/`、`install/`、`config/` 与 `.user.ini`；最新版本的对应功能都已收进 `app/`。
-7. 已安装站点直接覆盖代码即可升级：首次数据库连接会自动补齐新增表、新增列，并把旧库中非 `utf8mb4` 的表（含表默认规则正常但个别列仍为非 utf8mb4 的情况）转换为 `utf8mb4`（`app/Support/Schema.php`，版本标记写入 `uploads/config/schema.version`）；数据库连接始终强制 `utf8mb4`，即使旧 `config.php` 仍写着 `utf8` 也不会再把 4 字节字符写成「?」。若数据库账号没有 `CREATE` / `ALTER` 权限，请先手动执行一次 `app/Install/schema.sql`，避免旧库缺列导致接口 500。
+7. 已安装站点升级：**只需在浏览器访问一次 `/install`（或 `/install.php`）**，页面会自动执行数据库结构升级并显示结果（当前结构版本写在 `uploads/config/schema.version`）。升级内容包括：
+   - 新建 `messages` / `message_files` 表，把 `sessions.data` 里的会话 JSON 拆成行存储（消息 ID 由旧 UUID 重新分配为雪花 ID，并按会话内顺序写入 `seq`）；
+   - 旧附件（UUID 命名的物理文件）改名为雪花 ID，并同步 `files` / `session_files` / `staging_files` 里的引用；
+   - 下载记录、非 `utf8mb4` 表、历史新增列等历史迁移。
+
+   升级全部成功后会自动删除废弃的 `sessions.data` 列；若数据库账号没有 `CREATE` / `ALTER` 权限，页面会提示失败并保留原数据，授权后刷新本页即可重试。首次数据库连接也会自动跑一遍同样的自愈流程，因此覆盖代码后即便忘记访问 `/install` 也不会因为缺列报 500。
 8. 首页由 `index.php` 读取构建产物 `index.html` 后注入站点名称与 `window.__SITE__` 再输出，因此默认首页需优先 `index.php`。
 
 ## 前端构建
@@ -188,7 +196,8 @@ server {
     location = /install.php    { rewrite ^ /index.php last; }
     location = /terms          { rewrite ^ /index.php last; }
     location = /terms.html     { rewrite ^ /index.php last; }
-    location = /404.html       { rewrite ^ /index.php?_r=/404 last; }
+    location = /404            { rewrite ^ /index.php last; }
+    location = /404.html       { rewrite ^ /index.php last; }
     location = /docs           { rewrite ^ /index.php last; }
     location ^~ /docs/         { rewrite ^ /index.php last; }
     location = /admin          { rewrite ^ /index.php last; }
@@ -251,7 +260,7 @@ server {
     }
 
     # ---------- 错误页 ----------
-    error_page 404 /index.php?_r=/404;
+    error_page 404 /404;
 
     access_log /var/log/nginx/deepseek.access.log;
     error_log  /var/log/nginx/deepseek.error.log;
@@ -277,7 +286,7 @@ server {
 4. **Nginx 重写**：`location /` 必须有 `try_files $uri $uri/ /index.php$is_args$args;`。
 5. **PHP 内置服务器**：必须使用 `php -S 127.0.0.1:8080 app/Dev/router.php` 启动，不能省略路由脚本。
 6. 若只有安装页可访问：确认 `index.html` 与 `static/` 已上传，且没有把应用部署在子目录。
-7. 前端已做兼容：当 `/api/*` 返回 404 或 HTML 时，会自动改用 `/index.php?_r=/api/...` 重试，`limit`、`cursor` 等查询参数会原样保留；仍建议配置标准伪静态，便于日志与缓存管理。
+7. 前端不再做任何「查询串兜底」：所有请求固定走 `/api/*` 真实路径，服务端也只按 `REQUEST_URI` 的路径分发。若 `/api/*` 返回 404 或 HTML，说明伪静态没有生效，请按上文检查 `mod_rewrite` / `try_files`，不要再用旧的 `/index.php?_r=...` 形式访问。
 
 ## 403 排查
 
@@ -288,7 +297,9 @@ server {
 
 ## 错误页
 
-公开错误页位于 `app/Views/404.html`，由 `index.php` 统一输出，与安装向导共用 `static/site/ui.css` 的设计令牌；管理后台在此之上加载 `static/site/admin.css`，配色、控件、圆角与动画保持一致。Apache 通过 `.htaccess` 的 `ErrorDocument 404 /index.php?_r=/404` 生效；Nginx 使用上文配置中的 `error_page 404 /index.php?_r=/404;`；开发用的 `app/Dev/router.php` 会把缺失路径交给 `index.php` 处理。
+服务端错误页（404 等）位于 `app/Views/404.html`，由 `index.php` 统一输出，与安装向导共用 `static/site/ui.css` 的设计令牌；管理后台在此之上加载 `static/site/admin.css`，配色、控件、圆角与动画保持一致。Apache 通过 `.htaccess` 的 `ErrorDocument 404 /404` 生效；Nginx 使用上文配置中的 `error_page 404 /404;`（`location = /404` 再交给 `index.php`）；开发用的 `app/Dev/router.php` 会把缺失路径交给 `index.php` 处理。
+
+客户端「连不上服务端」时使用的静态页在 `scripts/offline.html`：它不依赖任何外部资源（样式与脚本全部内联）、不设置任何状态码，只用于客户端网络异常 / 服务不可达时自行展示，服务端错误页仍以上述页面为准。
 
 ## 文档
 
@@ -322,6 +333,8 @@ cd frontend && pnpm run type && pnpm run build
 
 ## 数据表
 
-`users`（账号与明文 API Key）、`auth_tokens`（登录令牌）、`sessions`（完整官方 Session JSON）、`usage_archives`（已删除会话的 Token / 消息 / 会话数归档，保证总用量不因删除而减少）、`files` / `session_files`（附件原件与引用）、`staging_sessions` / `staging_files`（导入暂存）、`download_platforms`（下载平台分类：标识、中英文名称、排序）、`download_versions`（软件版本：所属分类、中英文软件名、中英文版本类型、版本号、磁盘文件名、下载文件名、说明、下载量、排序）、`id_sequence`（雪花序列）、`login_attempts`（登录限流）、`captchas`（图形验证码，只存答案摘要）、`admin_logs`（审计）、`site_settings`（站点配置）。
+`users`（账号与明文 API Key）、`auth_tokens`（登录令牌）、`sessions`（会话元数据：标题、根消息、消息数、Token 累计、置顶）、`messages`（会话消息：雪花 ID + 会话内 `seq`、分支 `parent_id` / `selected_child_id`、角色与状态、Token 明细、正文 JSON）、`message_files`（消息引用的附件）、`usage_archives`（已删除会话的 Token / 消息 / 会话数归档，保证总用量不因删除而减少）、`files` / `session_files`（附件原件与引用）、`staging_sessions` / `staging_files`（导入暂存）、`download_platforms`（下载平台分类：标识、中英文名称、排序）、`download_versions`（软件版本：所属分类、中英文软件名、中英文版本类型、版本号、磁盘文件名、下载文件名、说明、下载量、排序）、`id_sequence`（雪花序列）、`login_attempts`（登录限流）、`captchas`（图形验证码，只存答案摘要）、`admin_logs`（审计）、`site_settings`（站点配置）。
+
+消息不再整段塞进 `sessions.data`：每条消息一行，`(session_id, seq)` 是主键，`seq` 由服务端在保存时分配并只在会话内递增，翻页就是按 `seq` 取窗口，撤销就是按可见路径删除一段 `seq`。所有「文件」在磁盘上都只以雪花 ID 命名、不带后缀，原始文件名一律回到数据库里查（`files.name`、`download_versions.download_name` / `original_name`）。
 
 `download_platforms` 与 `download_versions` 会在安装后首次连接数据库时由 `app/Support/Schema.php` 自动建表，并预置 Android / iOS / Windows / macOS / Linux / 其他 六个分类；旧版 `app_downloads` 中的记录会在升级时迁移到新表，安装包同步改名为纯雪花 ID；已有站点升级时 `app/Support/Schema.php` 会把 `uploads/apps/` 下「雪花 ID + 后缀」的文件改名为纯雪花 ID 并同步 `file_name`，旧表保留用于回滚。`download_versions.download_name` 用于下载时展示自定义文件名，旧记录会用原始文件名自动回填。安装包保存在 `uploads/apps/`，下载由 `/api/downloads/{id}/file` 输出；大文件分片暂存在 `uploads/apps/.chunks/`，合并成功后自动清理，超过 24 小时的残留分片也会被回收。

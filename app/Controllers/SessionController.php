@@ -104,6 +104,18 @@ final class SessionController
         Response::json(['ok' => true]);
     }
 
+    public function truncate(array $params, Request $request): void
+    {
+        $user = Auth::requireUser();
+        $body = $request->json();
+        $messageId = (string) ($body['messageId'] ?? '');
+        $seq = isset($body['seq']) && is_numeric($body['seq']) ? (int) $body['seq'] : null;
+        if ($messageId === '' && $seq === null) {
+            throw new HttpError('缺少目标消息', 400);
+        }
+        Response::json(SessionStore::truncate((string) $user['id'], (string) $params['id'], $messageId, $seq));
+    }
+
     public function rename(array $params, Request $request): void
     {
         $user = Auth::requireUser();

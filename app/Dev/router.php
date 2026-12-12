@@ -32,7 +32,7 @@ if (in_array($path, $views, true)) {
 
 // 带扩展名但文件不存在：返回 404 页面，避免把缺失静态资源当成 SPA 首页
 if (preg_match('/\.[A-Za-z0-9]{1,8}$/', $path)) {
-    $_GET['_r'] = '/404';
+    $_SERVER['REQUEST_URI'] = '/404';
     require $root . '/index.php';
     return true;
 }

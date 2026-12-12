@@ -5,7 +5,9 @@ require_once dirname(__DIR__, 2) . '/app/Bootstrap.php';
 
 use App\Bootstrap;
 use App\Support\Config;
+use App\Support\Database;
 use App\Support\Lang;
+use App\Support\Schema;
 use App\Support\Snowflake;
 
 // 经由 index.php 进入时已启动过引导流程，避免重复注册
@@ -17,6 +19,17 @@ $root = APP_ROOT;
 $installed = Config::installed();
 $error = null;
 $done = false;
+$upgradeOk = null;
+
+// 已安装站点：访问本页即执行一次结构升级，不需要额外的迁移脚本
+if ($installed) {
+    try {
+        $upgradeOk = Schema::ensure(Database::pdo(), true);
+    } catch (Throwable $e) {
+        $upgradeOk = false;
+        $error = $e->getMessage();
+    }
+}
 
 $checks = [
     'PHP >= 8.1' => version_compare(PHP_VERSION, '8.1.0', '>='),
@@ -270,6 +283,13 @@ function e(string $value): string
     <div class="card">
         <h2>系统已安装</h2>
         <p class="success">检测到 <code>uploads/config/installed.lock</code>，安装向导已锁定。</p>
+        <?php if ($upgradeOk === true): ?>
+            <p class="success">数据库结构已升级到最新版本（<code><?= e(Schema::version()) ?></code>），无需其他操作。</p>
+        <?php elseif ($upgradeOk === false): ?>
+            <div class="error">
+                数据库结构升级未完全成功<?= $error !== null ? '：' . e($error) : '，请检查数据库账号是否具备 CREATE / ALTER 权限后刷新本页重试' ?>。
+            </div>
+        <?php endif; ?>
         <p>如需重新安装，请先删除 <code>uploads/config/config.php</code> 与 <code>uploads/config/installed.lock</code>。</p>
     </div>
 <?php elseif ($done): ?>

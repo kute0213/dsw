@@ -4,7 +4,9 @@ import { requestJson } from './http.js'
 const BATCH_SIZE = 500
 const THRESHOLD = 100
 
+/** 服务端按顺序下发的雪花 ID，只从队首消费，保证后创建的对象拿到更大的 ID */
 const pool: string[] = []
+let cursor = 0
 let refilling: Promise<void> | null = null
 
 const refill = async (): Promise<void> => {
@@ -14,7 +16,7 @@ const refill = async (): Promise<void> => {
 
 /** 登录后调用；失败保留现有池，下次消费时自动重试 */
 export const ensureIdPool = async (): Promise<void> => {
-  if (pool.length >= THRESHOLD || refilling) {
+  if (pool.length - cursor >= THRESHOLD || refilling) {
     return refilling ?? Promise.resolve()
   }
   refilling = refill()
@@ -25,14 +27,17 @@ export const ensureIdPool = async (): Promise<void> => {
   return refilling
 }
 
-/** 会话、消息统一使用服务端下发的雪花 ID */
+/** 会话、消息、附件统一使用服务端下发的雪花 ID */
 export const nextSnowflakeId = (): string => {
-  const id = pool.pop()
-  if (id === undefined) {
+  if (cursor >= pool.length) {
+    pool.length = 0
+    cursor = 0
     void ensureIdPool()
     throw new Error('ID 池已耗尽，请稍后重试')
   }
-  if (pool.length < THRESHOLD) {
+  const id = pool[cursor]
+  cursor += 1
+  if (pool.length - cursor < THRESHOLD) {
     void ensureIdPool()
   }
   return id

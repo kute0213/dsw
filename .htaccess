@@ -1,6 +1,6 @@
 Options -Indexes
 DirectoryIndex index.php index.html
-ErrorDocument 404 /index.php?_r=/404
+ErrorDocument 404 /404
 
 # 导入历史与附件上传需要更大的请求体（mod_php 环境）
 <IfModule mod_php.c>
@@ -33,7 +33,7 @@ RewriteRule ^api/ index.php [L,QSA]
 # 安装向导、旧协议兼容与 404 页面（实际文件位于 app/ 下，由 index.php 统一输出）
 RewriteRule ^install(?:\.php)?/?$ index.php [L,QSA]
 RewriteRule ^terms(?:\.html)?$ index.php [L,QSA]
-RewriteRule ^404(?:\.html)?$ index.php?_r=/404 [L,QSA]
+RewriteRule ^404(?:\.html)?$ index.php [L,QSA]
 
 # 分享页、文档页与管理后台由 PHP 入口统一分发，避免真实目录被直接访问
 RewriteRule ^share(?:/|$) index.php [L,QSA]

@@ -29,6 +29,8 @@ export type FileAttachment = {
 
 /** 本地消息的分支关系；字段缺省时按线性消息列表处理。 */
 type MessageBranch = {
+  /** 服务端分配的会话内递增序号，用于排序与分页；尚未保存的消息没有该字段。 */
+  seq?: number
   parentId?: string | null
   /** 当前选中的下一条消息；切换版本时保留每条分支原有的选择。 */
   selectedChildId?: string

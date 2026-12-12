@@ -13,12 +13,16 @@ export type StoredFile = {
 /** 同一会话的保存请求串行执行，避免较早的快照晚到后覆盖较新的数据 */
 const saveQueues = new Map<string, Promise<void>>()
 
-const enqueueSave = (id: string, task: () => Promise<void>): Promise<void> => {
+const enqueueSave = <T>(id: string, task: () => Promise<T>): Promise<T> => {
   const previous = saveQueues.get(id) ?? Promise.resolve()
   const next = previous.then(task, task)
-  saveQueues.set(id, next)
-  void next.finally(() => {
-    if (saveQueues.get(id) === next) {
+  const queue = next.then(
+    () => undefined,
+    () => undefined
+  )
+  saveQueues.set(id, queue)
+  void queue.finally(() => {
+    if (saveQueues.get(id) === queue) {
       saveQueues.delete(id)
     }
   })
@@ -145,6 +149,30 @@ export const saveSession = (
 export const renameSession = async (id: string, title: string): Promise<void> => {
   await requestJson<{ ok: boolean }>(`/api/sessions/${encodeURIComponent(id)}`, 'PATCH', { title })
 }
+
+/** 撤销结果：服务端返回删除后的根节点与更新时间，前端据此对齐本地状态 */
+export type TruncateResult = {
+  removed: number
+  rootMessageId: string | null
+  updatedAt: number
+}
+
+/**
+ * 撤销某一轮：由服务端在单个事务内删除该消息及其之后的全部消息。
+ * 与保存共用同一队列，避免旧的完整保存请求在撤销之后把消息写回来。
+ */
+export const truncateSession = (
+  sessionId: string,
+  messageId: string,
+  seq?: number
+): Promise<TruncateResult> =>
+  enqueueSave(sessionId, async () =>
+    requestJson<TruncateResult>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/truncate`,
+      'POST',
+      seq === undefined ? { messageId } : { messageId, seq }
+    )
+  )
 
 /** 置顶 / 取消置顶会话 */
 export const setSessionPinned = async (id: string, pinned: boolean): Promise<void> => {

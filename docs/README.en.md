@@ -4,7 +4,10 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 
 ## Features
 
-- Account system: registration, sign-in, sign-out, password and username changes; snowflake IDs for users, sessions, and messages.
+- Account system: registration, sign-in, sign-out, password and username changes; users, sessions, messages, attachments, and share tokens all use the same snowflake generator.
+- IDs and message order: every message has a global snowflake ID plus a per-session increasing sequence (`messages.seq`) used for ordering and paging. Undo, paging, and imports rely on that sequence instead of timestamps.
+- Attachment storage: physical files on disk are named by snowflake ID with **no extension** (`uploads/attachments/{userId}/{fileId}`). The original name, size, and MIME type live only in the database and are restored on download or preview.
+- Concurrency: snowflake batches are reserved under a database row lock (with deadlock retries and clock-rollback protection), saves for one session are serialized by a session row lock, uploads write a random temp file and rename it atomically, history import takes an account-level lock, and undo plus aggregate recomputation happen in one transaction. AI requests and streaming responses use independent connections with no shared state.
 - Captcha: registration and sign-in show a unified captcha dialog; the admin login keeps an inline captcha. Answers are hashed, single-use, and expire after 5 minutes.
 - Terms of Service: served by the `/docs` page (legacy `/terms` and `/terms.html` redirect to the User Agreement).
 - Guest access: you can open the chat without signing in; sending messages or uploading files prompts you to sign in from Settings, and drafts are kept.
@@ -24,7 +27,7 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 - Search: search titles and message bodies; results jump to the matching message window with a short highlight. Sessions missing from the loaded sidebar page are added automatically, and the message window is fetched on demand.
 - Batch management: the slider icon next to "Recent" enters multi-select with batch pinning and deletion.
 - Pin sessions: pinned chats stay at the top.
-- Undo a round: a large horizontal return-arrow icon button sits beside copy/edit on user messages only, with no text label and no duplicate on assistant replies.
+- Undo a round: a large horizontal return-arrow icon button sits beside copy/edit on user messages only, with no text label and no duplicate on assistant replies. The server deletes that round and everything after it (including other branches) in a single transaction and recomputes session totals, so the client no longer has to load every earlier page first and the chat never jitters or fails to undo.
 - Token usage popover: a hollow database icon in the assistant action row opens "This round", listing cache hit, cache miss and output with price, tokens and cost (prices come from the admin site settings), plus "As of this round, context is X% full". Hidden when no usage is recorded.
 - Context viewer: a database icon next to the composer caveat opens a popover with the whole chat's cumulative token breakdown (cache hit / miss / output and total cost) and current context usage. The cumulative value covers every branch, so switching branches or continuing generation only increases it, while current context still follows the visible branch. The caveat row keeps a fixed height so the page no longer jumps when the icon appears.
 - Docs: `/docs` renders Markdown files with a sidebar that mirrors the session list (same hover transitions, mobile drawer, and responsive behavior). `GET /api/docs` returns metadata only, and `GET /api/docs/{name}` loads each document body on demand and caches it instead of sending every Markdown file at once. Chinese and English versions use the `.md` / `.en.md` naming convention.
@@ -77,7 +80,12 @@ A self-hosted web client based on the official [deepseek-ai/deepseek-demo](https
 3. Visit `/install` and provide the database settings, then create the administrator account.
 4. Visit `/` to chat; administrators sign in at `/admin/`.
 5. For large imports or attachments, raise PHP limits: a sample lives at `scripts/user.ini` (copy it to the site root as `.user.ini`), or set the same values in your PHP configuration. Nginx also needs `client_max_body_size 512m;`; `scripts/nginx-vhost.conf` already injects the PHP values.
-6. Upgrading an existing install only requires replacing the code: the first database connection adds any missing tables or columns and converts non-`utf8mb4` tables (including tables whose default collation is fine but some columns are not) to `utf8mb4` (`app/Support/Schema.php`, tracked in `uploads/config/schema.version`). The connection itself always uses `utf8mb4`, even if an old `config.php` still says `utf8`, so 4-byte characters are no longer stored as "?". If the database account lacks `CREATE` / `ALTER`, run `app/Install/schema.sql` manually once.
+6. Upgrading an existing install: **just open `/install` (or `/install.php`) once in a browser**. The page runs the schema upgrade and reports the result (the current schema version is tracked in `uploads/config/schema.version`). The upgrade:
+   - creates `messages` / `message_files` and splits every `sessions.data` JSON document into rows (old UUID message IDs are reissued as snowflake IDs, with a per-session `seq`);
+   - renames legacy attachments (UUID physical names) to snowflake IDs and rewrites references in `files` / `session_files` / `staging_files`;
+   - keeps the existing download-record, `utf8mb4`, and missing-column migrations.
+
+   After a fully successful run the obsolete `sessions.data` column is dropped. If the database account lacks `CREATE` / `ALTER`, the page reports the failure and keeps the original data; grant the privileges and reload. The same self-healing pass also runs on the first database connection, so forgetting to visit `/install` will not cause "missing column" 500s.
 7. To remove leftovers from older layouts, run `sh scripts/cleanup-legacy.sh`; it deletes root `database/`, `admin/`, `install/`, `config/`, and `.user.ini` (all moved into `app/` or `scripts/` in the latest version).
 
 ## Build the front end
@@ -130,6 +138,12 @@ Visit `/admin/` and sign in with an administrator account.
 - Settings: site name, announcement, registration, upload size, session limit, DeepSeek API base URL, token prices (cache hit / cache miss / output, CNY per 1M tokens) and max context; a one-click "auto-fetch max context" sits in the same card (requires at least one user with an API key). The form groups related fields under small headings instead of splitting them with hard dividers. Separate "Downloads" and "Download categories" pages manage versions and platform categories. All admin lists — users, sessions, shares, download versions, download categories, and the session/file lists inside a user's detail page — load in pages and refresh only the content fragment.
 - Layout: page switches and detail views render locally without full reloads and keep the address bar in sync. The sidebar uses the same width-collapse animation as the chat page (state remembered), and becomes an overlay drawer with a mask on mobile that closes after navigating.
 
+## Error pages
+
+Server-side error pages (such as 404) live in `app/Views/404.html` and are rendered by `index.php` with the `static/site/ui.css` tokens; the admin console adds `static/site/admin.css` on top. Apache uses `ErrorDocument 404 /404` in `.htaccess`, Nginx uses `error_page 404 /404;` with `location = /404` handing off to `index.php`, and the dev router forwards missing paths to `index.php`.
+
+`scripts/offline.html` is the static page a client shows when it cannot reach the server. It is fully self-contained (inline styles and script), sets no status code, and is not a substitute for server-side error pages.
+
 ## Common commands
 
 ```bash
@@ -142,6 +156,8 @@ cd frontend && pnpm run type && pnpm run build
 
 ## Data tables
 
-`users`, `auth_tokens`, `sessions`, `usage_archives` (deleted-session usage totals), `files`, `session_files`, `staging_sessions`, `staging_files`, `download_platforms` (download categories), `download_versions` (software versions and installer metadata), `id_sequence`, `login_attempts`, `captchas`, and `site_settings`.
+`users`, `auth_tokens`, `sessions` (title, root message, counts, token totals, pin flag), `messages` (snowflake ID plus per-session `seq`, branch `parent_id` / `selected_child_id`, role, status, token breakdown, body JSON), `message_files` (attachments referenced by a message), `usage_archives` (deleted-session usage totals so totals never shrink), `files`, `session_files`, `staging_sessions`, `staging_files`, `download_platforms` (download categories), `download_versions` (software versions and installer metadata), `id_sequence`, `login_attempts`, `captchas`, `admin_logs`, and `site_settings`.
+
+Messages are no longer stored as one giant JSON blob: `(session_id, seq)` is the primary key, `seq` is assigned by the server and only increases inside a session, paging reads a `seq` window, and undo deletes one contiguous `seq` range along the visible path. Every file on disk is named by a snowflake ID without an extension; original names are looked up in the database (`files.name`, `download_versions.download_name` / `original_name`).
 
 `download_platforms` and `download_versions` are created automatically by `app/Support/Schema.php` on the first database connection, with Android / iOS / Windows / macOS / Linux / Other seeded initially. Legacy `app_downloads` rows are migrated to the new tables while the old table is kept for rollback. Installers live in `uploads/apps/` under plain snowflake IDs; on upgrade, `app/Support/Schema.php` renames existing `snowflake.ext` files and updates `file_name`. They are served by `/api/downloads/{id}/file`. Chunked uploads are staged in `uploads/apps/.chunks/` and cleaned up after merging or after 24 hours.

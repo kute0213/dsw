@@ -5,50 +5,27 @@ namespace App\Services;
 
 use App\Support\Database;
 use App\Support\HttpError;
+use App\Support\Schema;
+use App\Support\Snowflake;
 use PDO;
 
+/**
+ * 会话与消息存储。
+ *
+ * 会话元数据在 sessions 表，消息按行存放在 messages 表：
+ * 每条消息有全局唯一的雪花 ID、会话内递增的 seq（排序与分页依据）、
+ * 以及 parent_id / selected_child_id 表达的多版本分支关系。
+ * 这里只做数据存取与分页计算，不改写业务语义。
+ */
 final class SessionStore
 {
-    private static bool $columnsReady = false;
-    private static bool $archiveReady = false;
+    private const ID_PATTERN = '/^[0-9]{1,20}$/';
+    /** 单条 SQL 的 IN 列表上限，避免超长语句 */
+    private const CHUNK = 300;
 
-    /** 已安装站点没有迁移脚本，首次使用时补齐新增列（置顶）。 */
-    private static function ensureColumns(): void
-    {
-        if (self::$columnsReady) {
-            return;
-        }
-        self::$columnsReady = true;
-        try {
-            $column = Database::pdo()->query("SHOW COLUMNS FROM sessions LIKE 'pinned'")->fetch();
-            if ($column === false) {
-                Database::pdo()->exec('ALTER TABLE sessions ADD COLUMN pinned TINYINT NOT NULL DEFAULT 0 AFTER output_tokens');
-            }
-        } catch (\Throwable) {
-            // 建表权限不足时保持原有行为：置顶字段缺省为 0
-        }
-    }
-
-    /**
-     * 事务开始前预建归档表。
-     * MySQL 的 DDL 会隐式提交当前事务，因此建表必须放在事务之外。
-     */
+    /** 预建归档表：已由 Schema 负责，这里保证调用方在事务外调用时可用。 */
     public static function prepareArchive(): void
     {
-        self::ensureArchive();
-    }
-
-    /** 已删除会话的用量汇总表：删除会话时把统计值累加进来，保证账号总用量不因删除而减少。 */
-    private static function ensureArchive(): void
-    {
-        if (self::$archiveReady) {
-            return;
-        }
-        if (Database::pdo()->inTransaction()) {
-            // 事务内执行 DDL 会隐式提交，交由调用方在事务外预建
-            return;
-        }
-        self::$archiveReady = true;
         try {
             Database::pdo()->exec(
                 'CREATE TABLE IF NOT EXISTS usage_archives (
@@ -64,44 +41,9 @@ final class SessionStore
         }
     }
 
-    /** 把单个会话的统计值累加到归档表（删除前调用）。 */
-    public static function archiveSession(string $userId, string $sessionId): void
-    {
-        self::ensureArchive();
-        try {
-            $pdo = Database::pdo();
-            $stmt = $pdo->prepare(
-                'SELECT input_tokens, output_tokens, messages_count FROM sessions WHERE user_id = ? AND id = ?'
-            );
-            $stmt->execute([$userId, $sessionId]);
-            $row = $stmt->fetch();
-            if ($row === false) {
-                return;
-            }
-            $stmt = $pdo->prepare(
-                'INSERT INTO usage_archives (user_id, input_tokens, output_tokens, messages, sessions)
-                 VALUES (?, ?, ?, ?, 1)
-                 ON DUPLICATE KEY UPDATE
-                    input_tokens = input_tokens + VALUES(input_tokens),
-                    output_tokens = output_tokens + VALUES(output_tokens),
-                    messages = messages + VALUES(messages),
-                    sessions = sessions + 1'
-            );
-            $stmt->execute([
-                $userId,
-                (int) $row['input_tokens'],
-                (int) $row['output_tokens'],
-                (int) $row['messages_count'],
-            ]);
-        } catch (\Throwable) {
-            // 归档失败不影响删除流程
-        }
-    }
-
     /** 导入历史覆盖全部会话前，先把现有统计值归档。 */
     public static function archiveAll(string $userId): void
     {
-        self::ensureArchive();
         try {
             $stmt = Database::pdo()->prepare(
                 'INSERT INTO usage_archives (user_id, input_tokens, output_tokens, messages, sessions)
@@ -132,7 +74,6 @@ final class SessionStore
         ?string $beforeId = null,
         ?int $beforePinned = null
     ): array {
-        self::ensureColumns();
         $limit = max(1, min(100, $limit));
         $sql = 'SELECT id, title, pinned, created_ms, updated_ms FROM sessions WHERE user_id = ?';
         $args = [$userId];
@@ -172,7 +113,6 @@ final class SessionStore
     /** 置顶 / 取消置顶：只更新标记，不改动更新时间 */
     public static function setPinned(string $userId, string $sessionId, bool $pinned): void
     {
-        self::ensureColumns();
         $stmt = Database::pdo()->prepare('UPDATE sessions SET pinned = ? WHERE user_id = ? AND id = ?');
         $stmt->execute([$pinned ? 1 : 0, $userId, $sessionId]);
     }
@@ -180,8 +120,6 @@ final class SessionStore
     /** 账号 Token 用量：总计与按会话明细（仅已写入的统计值） */
     public static function usage(string $userId): array
     {
-        self::ensureColumns();
-        self::ensureArchive();
         $pdo = Database::pdo();
         $stmt = $pdo->prepare(
             'SELECT COUNT(*) AS sessions, COALESCE(SUM(input_tokens), 0) AS input_tokens,
@@ -248,40 +186,60 @@ final class SessionStore
         }
         $limit = max(1, min(50, $limit));
         $like = '%' . addcslashes($query, '%_\\') . '%';
-        $stmt = Database::pdo()->prepare(
-            'SELECT id, title, updated_ms, data FROM sessions
-             WHERE user_id = ? AND (title LIKE ? OR data LIKE ?)
-             ORDER BY updated_ms DESC LIMIT ' . ($limit * 4)
+        $pdo = Database::pdo();
+
+        $found = [];
+        $stmt = $pdo->prepare(
+            'SELECT id, title, updated_ms FROM sessions
+             WHERE user_id = ? AND title LIKE ? ORDER BY updated_ms DESC LIMIT ' . $limit
         );
-        $stmt->execute([$userId, $like, $like]);
-        $results = [];
+        $stmt->execute([$userId, $like]);
         foreach ($stmt->fetchAll() as $row) {
-            $data = json_decode((string) $row['data'], true);
-            $match = is_array($data) ? self::findMatch($data, $query) : null;
-            $results[] = [
+            $found[(string) $row['id']] = [
                 'sessionId' => (string) $row['id'],
                 'title' => (string) $row['title'],
                 'updatedAt' => (int) $row['updated_ms'],
-                'messageId' => $match['id'] ?? null,
-                'snippet' => $match['snippet'] ?? '',
+                'messageId' => null,
+                'snippet' => '',
             ];
-            if (count($results) >= $limit) {
-                break;
-            }
         }
-        return ['results' => $results];
+
+        $stmt = $pdo->prepare(
+            'SELECT DISTINCT s.id, s.title, s.updated_ms, s.root_message_id
+             FROM sessions s JOIN messages m ON m.session_id = s.id
+             WHERE s.user_id = ? AND m.payload LIKE ?
+             ORDER BY s.updated_ms DESC LIMIT ' . ($limit * 3)
+        );
+        $stmt->execute([$userId, $like]);
+        foreach ($stmt->fetchAll() as $row) {
+            $sessionId = (string) $row['id'];
+            $match = self::findMatch(
+                ['rootMessageId' => $row['root_message_id'] !== null ? (string) $row['root_message_id'] : null],
+                self::loadMessages($sessionId)
+            );
+            if ($match === null) {
+                continue;
+            }
+            $found[$sessionId] = [
+                'sessionId' => $sessionId,
+                'title' => (string) $row['title'],
+                'updatedAt' => (int) $row['updated_ms'],
+                'messageId' => $match['id'],
+                'snippet' => $match['snippet'],
+            ];
+        }
+
+        $results = array_values($found);
+        usort($results, static fn (array $a, array $b): int => $b['updatedAt'] <=> $a['updatedAt']);
+        return ['results' => array_slice($results, 0, $limit)];
     }
 
     /** 在可见分支中查找第一条命中的消息，返回消息 ID 与上下文片段。 */
     private static function findMatch(array $session, string $query): ?array
     {
-        $messages = array_values(array_filter(
-            is_array($session['messages'] ?? null) ? $session['messages'] : [],
-            static fn ($message): bool => is_array($message)
-        ));
-        $ordered = self::visiblePath($session, $messages);
+        $ordered = self::visiblePath($session, $session['messages'] ?? []);
         if ($ordered === []) {
-            $ordered = $messages;
+            $ordered = $session['messages'] ?? [];
         }
         foreach ($ordered as $message) {
             $text = self::messageText($message);
@@ -302,8 +260,8 @@ final class SessionStore
     /** 沿 selectedChildId 还原当前可见分支；线性会话按存储顺序返回。 */
     private static function visiblePath(array $session, array $messages): array
     {
-        if (!array_key_exists('rootMessageId', $session)) {
-            return $messages;
+        if (!array_key_exists('rootMessageId', $session) || $session['rootMessageId'] === null) {
+            return array_values($messages);
         }
         $byId = [];
         foreach ($messages as $message) {
@@ -312,13 +270,13 @@ final class SessionStore
             }
         }
         $path = [];
-        $id = $session['rootMessageId'];
-        while (is_string($id) && $id !== '' && isset($byId[$id])) {
+        $id = (string) $session['rootMessageId'];
+        while ($id !== '' && isset($byId[$id])) {
             $message = $byId[$id];
             unset($byId[$id]);
             $path[] = $message;
             $next = $message['selectedChildId'] ?? null;
-            $id = is_string($next) && $next !== '' ? $next : null;
+            $id = is_string($next) && $next !== '' ? $next : '';
         }
         return $path;
     }
@@ -339,14 +297,60 @@ final class SessionStore
 
     public static function load(string $userId, string $sessionId): ?array
     {
-        $stmt = Database::pdo()->prepare('SELECT data FROM sessions WHERE user_id = ? AND id = ?');
+        $stmt = Database::pdo()->prepare(
+            'SELECT id, title, root_message_id, created_ms, updated_ms
+             FROM sessions WHERE user_id = ? AND id = ?'
+        );
         $stmt->execute([$userId, $sessionId]);
         $row = $stmt->fetch();
         if (!$row) {
             return null;
         }
-        $data = json_decode((string) $row['data'], true);
-        return is_array($data) ? $data : null;
+        return self::buildSession($row);
+    }
+
+    private static function buildSession(array $row): array
+    {
+        return [
+            'id' => (string) $row['id'],
+            'title' => (string) $row['title'],
+            'createdAt' => (int) $row['created_ms'],
+            'updatedAt' => (int) $row['updated_ms'],
+            'rootMessageId' => $row['root_message_id'] !== null ? (string) $row['root_message_id'] : null,
+            'messages' => self::loadMessages((string) $row['id']),
+        ];
+    }
+
+    /**
+     * 按会话内 seq 顺序读取全部消息，并还原为前端使用的结构。
+     *
+     * @return array<int, array>
+     */
+    public static function loadMessages(string $sessionId): array
+    {
+        $stmt = Database::pdo()->prepare(
+            'SELECT seq, id, parent_id, selected_child_id, role, status, created_ms, payload
+             FROM messages WHERE session_id = ? ORDER BY seq ASC'
+        );
+        $stmt->execute([$sessionId]);
+        $messages = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $payload = json_decode((string) $row['payload'], true);
+            $message = is_array($payload) ? $payload : [];
+            unset($message['parentId'], $message['selectedChildId']);
+            $message['id'] = (string) $row['id'];
+            $message['seq'] = (int) $row['seq'];
+            $message['role'] = (string) $row['role'];
+            $message['createdAt'] = (int) $row['created_ms'];
+            if ($row['parent_id'] !== null) {
+                $message['parentId'] = (string) $row['parent_id'];
+            }
+            if ($row['selected_child_id'] !== null) {
+                $message['selectedChildId'] = (string) $row['selected_child_id'];
+            }
+            $messages[] = $message;
+        }
+        return $messages;
     }
 
     /**
@@ -359,10 +363,7 @@ final class SessionStore
     public static function page(array $session, ?string $before, int $limit): array
     {
         $limit = max(1, min(50, $limit));
-        $messages = array_values(array_filter(
-            is_array($session['messages'] ?? null) ? $session['messages'] : [],
-            static fn ($message): bool => is_array($message)
-        ));
+        $messages = self::messages($session);
         $end = count($messages);
         if ($before !== null && $before !== '') {
             $index = null;
@@ -399,16 +400,7 @@ final class SessionStore
     public static function pageAfter(array $session, string $after, int $limit): array
     {
         $limit = max(1, min(50, $limit));
-        $messages = array_values(array_filter(
-            is_array($session['messages'] ?? null) ? $session['messages'] : [],
-            static fn ($message): bool => is_array($message)
-        ));
-        $ordered = array_key_exists('rootMessageId', $session)
-            ? self::visiblePath($session, $messages)
-            : $messages;
-        if ($ordered === []) {
-            $ordered = $messages;
-        }
+        $ordered = self::orderedMessages($session);
         $index = null;
         foreach ($ordered as $position => $message) {
             if ((string) ($message['id'] ?? '') === $after) {
@@ -435,16 +427,7 @@ final class SessionStore
     public static function outline(array $session, int $offset, int $limit, ?string $around = null): array
     {
         $limit = max(1, min(20, $limit));
-        $messages = array_values(array_filter(
-            is_array($session['messages'] ?? null) ? $session['messages'] : [],
-            static fn ($message): bool => is_array($message)
-        ));
-        $ordered = array_key_exists('rootMessageId', $session)
-            ? self::visiblePath($session, $messages)
-            : $messages;
-        if ($ordered === []) {
-            $ordered = $messages;
-        }
+        $ordered = self::orderedMessages($session);
         $questions = [];
         foreach ($ordered as $message) {
             if (($message['role'] ?? '') === 'user') {
@@ -482,23 +465,13 @@ final class SessionStore
     /**
      * 定位到某条消息所在的窗口：以该消息为中心取一页，并保证它后面的同轮回答
      * （通常是 AI 消息）也进入窗口，避免跳转后只看到提问、看不到回答。
-     * 搜索结果与右侧导航只需这一页，不再把它之后的全部内容一并返回。
      *
      * @return array{session: array, hasMore: bool, hasNewer: bool}
      */
     public static function pageAround(array $session, string $messageId, int $limit): array
     {
         $limit = max(1, min(50, $limit));
-        $messages = array_values(array_filter(
-            is_array($session['messages'] ?? null) ? $session['messages'] : [],
-            static fn ($message): bool => is_array($message)
-        ));
-        $ordered = array_key_exists('rootMessageId', $session)
-            ? self::visiblePath($session, $messages)
-            : $messages;
-        if ($ordered === []) {
-            $ordered = $messages;
-        }
+        $ordered = self::orderedMessages($session);
         $index = null;
         foreach ($ordered as $position => $message) {
             if ((string) ($message['id'] ?? '') === $messageId) {
@@ -526,12 +499,19 @@ final class SessionStore
         return ['session' => $session, 'hasMore' => $start > 0, 'hasNewer' => $end < $count];
     }
 
+    /**
+     * 保存会话：消息按 ID 覆盖写入，新消息追加会话内 seq。
+     *
+     * - partial=true（前端只持有分页窗口）只做覆盖，不删除库内更早的消息；
+     * - partial=false（前端持有完整历史）以本次提交为准，删除库内多余消息。
+     * 同一会话的并发保存通过行锁严格串行，避免两个请求互相覆盖。
+     */
     public static function save(string $userId, string $sessionId, array $session, bool $partial = false): void
     {
-        if (!preg_match('/^[0-9]{1,20}$/', $sessionId)) {
+        if (preg_match(self::ID_PATTERN, $sessionId) !== 1) {
             throw new HttpError('会话 ID 非法', 400);
         }
-        if (($session['id'] ?? null) !== $sessionId) {
+        if ((string) ($session['id'] ?? '') !== $sessionId) {
             throw new HttpError('会话 ID 不匹配', 400);
         }
         if (!isset($session['messages']) || !is_array($session['messages'])) {
@@ -549,156 +529,492 @@ final class SessionStore
         }
         $title = mb_substr((string) ($session['title'] ?? ''), 0, 200);
 
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT user_id, data FROM sessions WHERE id = ?');
-        $stmt->execute([$sessionId]);
-        $existing = $stmt->fetch();
-        if ($existing && (string) $existing['user_id'] !== $userId) {
-            throw new HttpError('会话不存在', 404);
-        }
-        // 分页打开后只持有部分消息，保存时与库内完整消息合并，避免覆盖更早的历史
-        if ($partial && $existing) {
-            $previous = json_decode((string) $existing['data'], true);
-            if (is_array($previous)) {
-                $session = self::mergeMessages($previous, $session);
+        $messages = [];
+        foreach ($session['messages'] as $message) {
+            if (is_array($message)) {
+                $messages[] = self::normalizeMessage($message);
             }
         }
-        if (!$existing) {
-            $limit = (int) SiteSettings::get('max_sessions_per_user', '0');
-            if ($limit > 0) {
-                $stmt = $pdo->prepare('SELECT COUNT(*) FROM sessions WHERE user_id = ?');
-                $stmt->execute([$userId]);
-                if ((int) $stmt->fetchColumn() >= $limit) {
-                    throw new HttpError('会话数量已达上限', 422);
+
+        // 缺少雪花 ID 的消息先批量取号；取号必须发生在事务之外，避免长时间持锁
+        $missing = 0;
+        foreach ($messages as $message) {
+            if ($message['id'] === '') {
+                $missing++;
+            }
+        }
+        if ($missing > 0) {
+            $pool = Snowflake::instance()->nextBatch($missing);
+            $cursor = 0;
+            foreach ($messages as $index => $message) {
+                if ($message['id'] === '') {
+                    $messages[$index]['id'] = $pool[$cursor++];
                 }
             }
         }
 
-        $messagesCount = count($session['messages']);
-        $inputTokens = 0;
-        $outputTokens = 0;
-        $fileIds = [];
-        foreach ($session['messages'] as $message) {
-            if (!is_array($message)) {
-                continue;
+        $root = $session['rootMessageId'] ?? null;
+        $root = is_string($root) && preg_match(self::ID_PATTERN, $root) === 1 ? $root : null;
+
+        $pdo = Database::pdo();
+        Database::tx(function () use ($pdo, $userId, $sessionId, $messages, $title, $root, $createdAt, $updatedAt, $partial): void {
+            $existing = self::lockSession($pdo, $userId, $sessionId);
+
+            $sessionRoot = $root;
+            if (!$existing) {
+                // 新建会话：锁用户行，使配额检查与插入串行，避免并发超限；
+                // 等锁期间另一个请求可能已经建好同一会话，这里重新确认一次
+                $pdo->prepare('SELECT id FROM users WHERE id = ? FOR UPDATE')->execute([$userId]);
+                $existing = self::lockSession($pdo, $userId, $sessionId);
             }
-            if (($message['role'] ?? '') === 'assistant' && isset($message['usage']) && is_array($message['usage'])) {
-                $usage = $message['usage'];
-                $inputTokens += (int) ($usage['input_tokens'] ?? 0)
-                    + (int) ($usage['cache_creation_input_tokens'] ?? 0)
-                    + (int) ($usage['cache_read_input_tokens'] ?? 0);
-                $outputTokens += (int) ($usage['output_tokens'] ?? 0);
-            }
-            if (($message['role'] ?? '') === 'user' && isset($message['files']) && is_array($message['files'])) {
-                foreach ($message['files'] as $file) {
-                    $fileId = is_array($file) ? (string) ($file['id'] ?? '') : '';
-                    if ($fileId !== '' && preg_match('/^[A-Za-z0-9._-]{1,64}$/', $fileId)) {
-                        $fileIds[$fileId] = true;
+            if (!$existing) {
+                $limit = (int) SiteSettings::get('max_sessions_per_user', '0');
+                if ($limit > 0) {
+                    $count = $pdo->prepare('SELECT COUNT(*) FROM sessions WHERE user_id = ?');
+                    $count->execute([$userId]);
+                    if ((int) $count->fetchColumn() >= $limit) {
+                        throw new HttpError('会话数量已达上限', 422);
                     }
                 }
+                $pdo->prepare(
+                    'INSERT INTO sessions
+                        (id, user_id, title, root_message_id, messages_count, input_tokens, output_tokens, created_ms, updated_ms)
+                     VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)'
+                )->execute([$sessionId, $userId, $title, $sessionRoot, $createdAt, $updatedAt]);
+            } elseif ($partial) {
+                // 分页窗口的根是临时根，库内根节点保持不变
+                $sessionRoot = $existing['root_message_id'] !== null
+                    ? (string) $existing['root_message_id']
+                    : $root;
             }
-        }
 
-        $rootMessageId = $session['rootMessageId'] ?? null;
-        $rootMessageId = is_string($rootMessageId) && preg_match('/^[0-9]{1,20}$/', $rootMessageId)
-            ? $rootMessageId
-            : null;
+            $stmt = $pdo->prepare('SELECT id, seq FROM messages WHERE session_id = ?');
+            $stmt->execute([$sessionId]);
+            $seqById = [];
+            $maxSeq = 0;
+            foreach ($stmt->fetchAll() as $row) {
+                $seqById[(string) $row['id']] = (int) $row['seq'];
+                $maxSeq = max($maxSeq, (int) $row['seq']);
+            }
+            $usedSeq = [];
 
-        $data = json_encode($session, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($data === false) {
-            throw new HttpError('会话数据序列化失败', 422);
-        }
-
-        Database::tx(function () use ($pdo, $userId, $sessionId, $title, $rootMessageId, $messagesCount, $inputTokens, $outputTokens, $data, $createdAt, $updatedAt, $fileIds): void {
-            $stmt = $pdo->prepare(
-                'INSERT INTO sessions (id, user_id, title, root_message_id, messages_count, input_tokens, output_tokens, data, created_ms, updated_ms)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE title = VALUES(title), root_message_id = VALUES(root_message_id),
-                   messages_count = VALUES(messages_count),
-                   input_tokens = GREATEST(input_tokens, VALUES(input_tokens)),
-                   output_tokens = GREATEST(output_tokens, VALUES(output_tokens)),
-                   data = VALUES(data), updated_ms = VALUES(updated_ms)'
-            );
-            $stmt->execute([
-                $sessionId,
-                $userId,
-                $title,
-                $rootMessageId,
-                $messagesCount,
-                $inputTokens,
-                $outputTokens,
-                $data,
-                $createdAt,
-                $updatedAt,
-            ]);
-
-            $stmt = $pdo->prepare('DELETE FROM session_files WHERE user_id = ? AND session_id = ?');
-            $stmt->execute([$userId, $sessionId]);
-            if ($fileIds !== []) {
-                $insert = $pdo->prepare('INSERT IGNORE INTO session_files (user_id, session_id, file_id) VALUES (?, ?, ?)');
-                foreach (array_keys($fileIds) as $fileId) {
-                    $insert->execute([$userId, $sessionId, $fileId]);
+            // 消息 ID 全局唯一：确认这些 ID 没有被别的会话占用，避免越权覆盖他人消息
+            $incomingIds = [];
+            foreach ($messages as $message) {
+                $incomingIds[$message['id']] = true;
+            }
+            foreach (array_chunk(array_keys($incomingIds), self::CHUNK) as $chunk) {
+                $in = implode(',', array_fill(0, count($chunk), '?'));
+                $conflict = $pdo->prepare(
+                    'SELECT 1 FROM messages WHERE id IN (' . $in . ') AND session_id <> ? LIMIT 1'
+                );
+                $conflict->execute([...$chunk, $sessionId]);
+                if ($conflict->fetchColumn() !== false) {
+                    throw new HttpError('消息 ID 冲突', 409);
                 }
             }
+
+            $insert = $pdo->prepare(
+                'INSERT INTO messages
+                    (session_id, seq, id, parent_id, selected_child_id, role, status, input_tokens, output_tokens, created_ms, payload)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE parent_id = VALUES(parent_id), selected_child_id = VALUES(selected_child_id),
+                    role = VALUES(role), status = VALUES(status), input_tokens = VALUES(input_tokens),
+                    output_tokens = VALUES(output_tokens), created_ms = VALUES(created_ms), payload = VALUES(payload)'
+            );
+            $clearRefs = $pdo->prepare('DELETE FROM message_files WHERE session_id = ? AND seq = ?');
+            $insertRef = $pdo->prepare(
+                'INSERT IGNORE INTO message_files (session_id, seq, file_id) VALUES (?, ?, ?)'
+            );
+
+            foreach ($messages as $message) {
+                $id = $message['id'];
+                $seq = $seqById[$id] ?? 0;
+                if ($seq === 0 || isset($usedSeq[$seq])) {
+                    $maxSeq++;
+                    $seq = $maxSeq;
+                }
+                $usedSeq[$seq] = true;
+                $insert->execute([
+                    $sessionId,
+                    $seq,
+                    $id,
+                    $message['parent'],
+                    $message['child'],
+                    $message['role'],
+                    $message['status'],
+                    $message['input'],
+                    $message['output'],
+                    $message['created'],
+                    $message['payload'],
+                ]);
+                $clearRefs->execute([$sessionId, $seq]);
+                foreach ($message['files'] as $fileId) {
+                    $insertRef->execute([$sessionId, $seq, $fileId]);
+                }
+            }
+
+            if (!$partial) {
+                // 完整提交：删除库内但本次未提交的消息（撤销、导入替换都走这里）
+                $keep = [];
+                foreach ($messages as $message) {
+                    $keep[$message['id']] = true;
+                }
+                $dropSeq = [];
+                foreach ($seqById as $id => $seq) {
+                    if (!isset($keep[(string) $id])) {
+                        $dropSeq[] = $seq;
+                    }
+                }
+                foreach (array_chunk($dropSeq, self::CHUNK) as $chunk) {
+                    $in = implode(',', array_fill(0, count($chunk), '?'));
+                    $pdo->prepare('DELETE FROM messages WHERE session_id = ? AND seq IN (' . $in . ')')
+                        ->execute([$sessionId, ...$chunk]);
+                    $pdo->prepare('DELETE FROM message_files WHERE session_id = ? AND seq IN (' . $in . ')')
+                        ->execute([$sessionId, ...$chunk]);
+                }
+            }
+
+            $pdo->prepare(
+                'UPDATE sessions SET title = ?, root_message_id = ?, updated_ms = GREATEST(updated_ms, ?)
+                 WHERE id = ? AND user_id = ?'
+            )->execute([$title, $sessionRoot, $updatedAt, $sessionId, $userId]);
+
+            self::refreshTotals($pdo, $userId, $sessionId);
+            Schema::syncSessionFiles($pdo, $userId, $sessionId);
         });
 
         self::cleanupOrphans($userId);
     }
 
+    /**
+     * 撤销某一轮：从指定消息开始删除当前可见路径上的后续消息，
+     * 以及这些消息派生出的分支；消息不存在时退化为「删除 seq 不小于给定值」。
+     *
+     * 全流程在单个事务内加行锁完成，前端不需要先补齐全部分页，
+     * 因此不会再出现滚动抽搐或撤销失败。
+     *
+     * @return array{removed:int, rootMessageId:?string, updatedAt:int}
+     */
+    public static function truncate(string $userId, string $sessionId, string $messageId, ?int $seq = null): array
+    {
+        if (preg_match(self::ID_PATTERN, $sessionId) !== 1) {
+            throw new HttpError('会话 ID 非法', 400);
+        }
+        $target = preg_match(self::ID_PATTERN, $messageId) === 1 ? $messageId : '';
+
+        $pdo = Database::pdo();
+        $result = Database::tx(function () use ($pdo, $userId, $sessionId, $target, $seq): array {
+            $stmt = $pdo->prepare('SELECT user_id, root_message_id FROM sessions WHERE id = ? FOR UPDATE');
+            $stmt->execute([$sessionId]);
+            $session = $stmt->fetch();
+            if (!$session || (string) $session['user_id'] !== $userId) {
+                throw new HttpError('会话不存在', 404);
+            }
+
+            $stmt = $pdo->prepare(
+                'SELECT seq, id, parent_id, selected_child_id FROM messages WHERE session_id = ? ORDER BY seq ASC'
+            );
+            $stmt->execute([$sessionId]);
+            $rows = $stmt->fetchAll();
+
+            $byId = [];
+            $parentOf = [];
+            $seqOf = [];
+            foreach ($rows as $row) {
+                $id = (string) $row['id'];
+                $byId[$id] = $row;
+                $parentOf[$id] = $row['parent_id'] !== null ? (string) $row['parent_id'] : null;
+                $seqOf[$id] = (int) $row['seq'];
+            }
+
+            // 可见路径：从根节点沿 selected_child_id 前进
+            $path = [];
+            $root = $session['root_message_id'] !== null ? (string) $session['root_message_id'] : null;
+            $current = $root;
+            while ($current !== null && isset($byId[$current])) {
+                $path[] = $current;
+                $next = $byId[$current]['selected_child_id'];
+                unset($byId[$current]);
+                $current = $next !== null ? (string) $next : null;
+            }
+
+            $removed = [];
+            $position = $target !== '' ? array_search($target, $path, true) : false;
+            if ($position !== false) {
+                foreach (array_slice($path, (int) $position) as $id) {
+                    $removed[$id] = true;
+                }
+            } elseif ($seq !== null) {
+                foreach ($seqOf as $id => $value) {
+                    if ($value >= $seq) {
+                        $removed[$id] = true;
+                    }
+                }
+            } else {
+                throw new HttpError('目标消息不存在', 409);
+            }
+
+            // 被删消息派生出的其他版本一并清理，避免留下孤立分支
+            $changed = true;
+            while ($changed) {
+                $changed = false;
+                foreach ($parentOf as $id => $parent) {
+                    if (!isset($removed[$id]) && $parent !== null && isset($removed[$parent])) {
+                        $removed[$id] = true;
+                        $changed = true;
+                    }
+                }
+            }
+
+            $seqs = [];
+            foreach ($removed as $id => $_) {
+                $seqs[] = $seqOf[$id];
+            }
+            foreach (array_chunk($seqs, self::CHUNK) as $chunk) {
+                $in = implode(',', array_fill(0, count($chunk), '?'));
+                $pdo->prepare('DELETE FROM messages WHERE session_id = ? AND seq IN (' . $in . ')')
+                    ->execute([$sessionId, ...$chunk]);
+                $pdo->prepare('DELETE FROM message_files WHERE session_id = ? AND seq IN (' . $in . ')')
+                    ->execute([$sessionId, ...$chunk]);
+            }
+
+            // 其他消息指向被删消息的选中分支需要清空
+            $ids = array_keys($removed);
+            foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+                $in = implode(',', array_fill(0, count($chunk), '?'));
+                $pdo->prepare(
+                    'UPDATE messages SET selected_child_id = NULL
+                     WHERE session_id = ? AND selected_child_id IN (' . $in . ')'
+                )->execute([$sessionId, ...$chunk]);
+            }
+
+            if ($root !== null && isset($removed[$root])) {
+                $root = null;
+            }
+            $now = (int) floor(microtime(true) * 1000);
+            $pdo->prepare(
+                'UPDATE sessions SET root_message_id = ?, updated_ms = GREATEST(updated_ms, ?)
+                 WHERE id = ? AND user_id = ?'
+            )->execute([$root, $now, $sessionId, $userId]);
+
+            self::refreshTotals($pdo, $userId, $sessionId);
+            Schema::syncSessionFiles($pdo, $userId, $sessionId);
+
+            return ['removed' => count($seqs), 'rootMessageId' => $root, 'updatedAt' => $now];
+        });
+
+        self::cleanupOrphans($userId);
+        return $result;
+    }
+
+    /**
+     * 读取并锁定会话行；不存在时返回 null。
+     * 先做普通查询再决定是否加锁：对不存在的行直接 FOR UPDATE 会留下间隙锁，
+     * 并发新建不同会话时容易互相阻塞甚至死锁。
+     */
+    private static function lockSession(PDO $pdo, string $userId, string $sessionId): ?array
+    {
+        $stmt = $pdo->prepare('SELECT user_id, root_message_id FROM sessions WHERE id = ?');
+        $stmt->execute([$sessionId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            return null;
+        }
+        if ((string) $row['user_id'] !== $userId) {
+            throw new HttpError('会话不存在', 404);
+        }
+        $stmt = $pdo->prepare('SELECT user_id, root_message_id FROM sessions WHERE id = ? FOR UPDATE');
+        $stmt->execute([$sessionId]);
+        $locked = $stmt->fetch();
+        if ($locked === false) {
+            return null;
+        }
+        if ((string) $locked['user_id'] !== $userId) {
+            throw new HttpError('会话不存在', 404);
+        }
+        return $locked;
+    }
+
+    /** 重新计算会话的消息数量与 Token 累计（Token 只增不减） */
+    private static function refreshTotals(PDO $pdo, string $userId, string $sessionId): void
+    {
+        $pdo->prepare(
+            'UPDATE sessions s SET
+                messages_count = (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id),
+                input_tokens = GREATEST(s.input_tokens,
+                    (SELECT COALESCE(SUM(m.input_tokens), 0) FROM messages m WHERE m.session_id = s.id)),
+                output_tokens = GREATEST(s.output_tokens,
+                    (SELECT COALESCE(SUM(m.output_tokens), 0) FROM messages m WHERE m.session_id = s.id))
+             WHERE s.user_id = ? AND s.id = ?'
+        )->execute([$userId, $sessionId]);
+    }
+
+    /** 把一批消息按顺序写入指定会话（导入历史使用），调用方需自行开启事务。 */
+    public static function writeMessages(PDO $pdo, string $sessionId, array $messages): void
+    {
+        $insert = $pdo->prepare(
+            'INSERT INTO messages
+                (session_id, seq, id, parent_id, selected_child_id, role, status, input_tokens, output_tokens, created_ms, payload)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $insertRef = $pdo->prepare(
+            'INSERT IGNORE INTO message_files (session_id, seq, file_id) VALUES (?, ?, ?)'
+        );
+        $seq = 0;
+        foreach ($messages as $message) {
+            if (!is_array($message)) {
+                continue;
+            }
+            $row = self::normalizeMessage($message);
+            if ($row['id'] === '') {
+                throw new HttpError('消息 ID 非法', 422);
+            }
+            $seq++;
+            $insert->execute([
+                $sessionId,
+                $seq,
+                $row['id'],
+                $row['parent'],
+                $row['child'],
+                $row['role'],
+                $row['status'],
+                $row['input'],
+                $row['output'],
+                $row['created'],
+                $row['payload'],
+            ]);
+            foreach ($row['files'] as $fileId) {
+                $insertRef->execute([$sessionId, $seq, $fileId]);
+            }
+        }
+    }
+
+    /** 把前端消息整理成行存储需要的字段，并序列化 payload */
+    private static function normalizeMessage(array $message): array
+    {
+        $id = (string) ($message['id'] ?? '');
+        if (preg_match(self::ID_PATTERN, $id) !== 1) {
+            $id = '';
+        }
+        $parent = $message['parentId'] ?? null;
+        $parent = is_string($parent) && preg_match(self::ID_PATTERN, $parent) === 1 ? $parent : null;
+        $child = $message['selectedChildId'] ?? null;
+        $child = is_string($child) && preg_match(self::ID_PATTERN, $child) === 1 ? $child : null;
+
+        $created = (int) ($message['createdAt'] ?? 0);
+        if ($created <= 0) {
+            $created = (int) floor(microtime(true) * 1000);
+        }
+
+        $input = 0;
+        $output = 0;
+        if (($message['role'] ?? '') === 'assistant' && isset($message['usage']) && is_array($message['usage'])) {
+            $usage = $message['usage'];
+            $input = (int) ($usage['input_tokens'] ?? 0)
+                + (int) ($usage['cache_creation_input_tokens'] ?? 0)
+                + (int) ($usage['cache_read_input_tokens'] ?? 0);
+            $output = (int) ($usage['output_tokens'] ?? 0);
+        }
+
+        $files = [];
+        if (($message['role'] ?? '') === 'user' && isset($message['files']) && is_array($message['files'])) {
+            foreach ($message['files'] as $file) {
+                $fileId = is_array($file) ? (string) ($file['id'] ?? '') : '';
+                if ($fileId !== '' && preg_match('/^[A-Za-z0-9._-]{1,64}$/', $fileId) === 1) {
+                    $files[$fileId] = true;
+                }
+            }
+        }
+
+        $payload = $message;
+        unset($payload['id'], $payload['parentId'], $payload['selectedChildId'], $payload['seq'], $payload['createdAt']);
+        $payload['role'] = (string) ($message['role'] ?? '');
+        $payload['createdAt'] = $created;
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json === false) {
+            throw new HttpError('会话数据序列化失败', 422);
+        }
+
+        return [
+            'id' => $id,
+            'parent' => $parent,
+            'child' => $child,
+            'role' => $payload['role'],
+            'status' => (string) ($message['status'] ?? ''),
+            'input' => $input,
+            'output' => $output,
+            'created' => $created,
+            'payload' => $json,
+            'files' => array_keys($files),
+        ];
+    }
+
+    /** 消息数组（过滤非法项） */
+    private static function messages(array $session): array
+    {
+        return array_values(array_filter(
+            is_array($session['messages'] ?? null) ? $session['messages'] : [],
+            static fn ($message): bool => is_array($message)
+        ));
+    }
+
+    /** 可见分支顺序；线性会话按存储顺序 */
+    private static function orderedMessages(array $session): array
+    {
+        $messages = self::messages($session);
+        $ordered = array_key_exists('rootMessageId', $session)
+            ? self::visiblePath($session, $messages)
+            : $messages;
+        return $ordered === [] ? $messages : $ordered;
+    }
+
     public static function rename(string $userId, string $sessionId, string $title): void
     {
-        $stmt = Database::pdo()->prepare('UPDATE sessions SET title = ?, updated_ms = ? WHERE user_id = ? AND id = ?');
+        $stmt = Database::pdo()->prepare(
+            'UPDATE sessions SET title = ?, updated_ms = GREATEST(updated_ms, ?) WHERE user_id = ? AND id = ?'
+        );
         $stmt->execute([mb_substr(trim($title), 0, 200), (int) floor(microtime(true) * 1000), $userId, $sessionId]);
     }
 
     public static function delete(string $userId, string $sessionId): void
     {
-        self::archiveSession($userId, $sessionId);
         Database::tx(function () use ($userId, $sessionId): void {
             $pdo = Database::pdo();
-            $stmt = $pdo->prepare('DELETE FROM session_files WHERE user_id = ? AND session_id = ?');
+            $stmt = $pdo->prepare(
+                'SELECT input_tokens, output_tokens, messages_count FROM sessions
+                 WHERE user_id = ? AND id = ? FOR UPDATE'
+            );
             $stmt->execute([$userId, $sessionId]);
-            $stmt = $pdo->prepare('DELETE FROM sessions WHERE user_id = ? AND id = ?');
-            $stmt->execute([$userId, $sessionId]);
+            $row = $stmt->fetch();
+            if ($row === false) {
+                return;
+            }
+            // 归档与删除在同一事务内完成，重复删除不会重复累计
+            try {
+                $pdo->prepare(
+                    'INSERT INTO usage_archives (user_id, input_tokens, output_tokens, messages, sessions)
+                     VALUES (?, ?, ?, ?, 1)
+                     ON DUPLICATE KEY UPDATE
+                        input_tokens = input_tokens + VALUES(input_tokens),
+                        output_tokens = output_tokens + VALUES(output_tokens),
+                        messages = messages + VALUES(messages),
+                        sessions = sessions + 1'
+                )->execute([
+                    $userId,
+                    (int) $row['input_tokens'],
+                    (int) $row['output_tokens'],
+                    (int) $row['messages_count'],
+                ]);
+            } catch (\Throwable) {
+                // 归档失败不影响删除流程
+            }
+            $pdo->prepare('DELETE FROM message_files WHERE session_id = ?')->execute([$sessionId]);
+            $pdo->prepare('DELETE FROM messages WHERE session_id = ?')->execute([$sessionId]);
+            $pdo->prepare('DELETE FROM session_files WHERE user_id = ? AND session_id = ?')->execute([$userId, $sessionId]);
+            $pdo->prepare('DELETE FROM sessions WHERE user_id = ? AND id = ?')->execute([$userId, $sessionId]);
         });
         self::cleanupOrphans($userId);
-    }
-
-    /**
-     * 把分页窗口内的消息覆盖到库内完整消息上：同 ID 用新版本替换，新消息追加到末尾；
-     * 根节点沿用库内值，防止分页窗口的临时根覆盖真实根。
-     */
-    private static function mergeMessages(array $previous, array $incoming): array
-    {
-        $merged = [];
-        $positions = [];
-        $previousMessages = is_array($previous['messages'] ?? null) ? $previous['messages'] : [];
-        foreach ($previousMessages as $message) {
-            if (!is_array($message) || !isset($message['id'])) {
-                continue;
-            }
-            $positions[(string) $message['id']] = count($merged);
-            $merged[] = $message;
-        }
-        $incomingMessages = is_array($incoming['messages'] ?? null) ? $incoming['messages'] : [];
-        foreach ($incomingMessages as $message) {
-            if (!is_array($message) || !isset($message['id'])) {
-                continue;
-            }
-            $id = (string) $message['id'];
-            if (array_key_exists($id, $positions)) {
-                $merged[$positions[$id]] = $message;
-            } else {
-                $positions[$id] = count($merged);
-                $merged[] = $message;
-            }
-        }
-        $incoming['messages'] = $merged;
-        $root = $previous['rootMessageId'] ?? null;
-        if (is_string($root) && $root !== '') {
-            $incoming['rootMessageId'] = $root;
-        }
-        return $incoming;
     }
 
     public static function cleanupOrphans(string $userId): void
@@ -715,7 +1031,7 @@ final class SessionStore
         }
         $delete = Database::pdo()->prepare('DELETE FROM files WHERE user_id = ? AND id = ?');
         foreach ($orphans as $fileId) {
-            $delete->execute([$userId, $fileId]);
+            $delete->execute([$userId, (string) $fileId]);
             FileStore::removeFile($userId, (string) $fileId);
         }
     }

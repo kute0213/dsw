@@ -24,6 +24,10 @@ final class Response
         exit;
     }
 
+    /**
+     * 输出文件：磁盘名是雪花 ID，这里按数据库里的原始文件名还原 Content-Disposition，
+     * 浏览器下载 / 另存时拿到的就是用户上传时的名字与扩展名。
+     */
     public static function file(string $path, string $mime, string $name, bool $inline = true): never
     {
         if (!is_file($path)) {
@@ -32,7 +36,14 @@ final class Response
         header('Content-Type: ' . ($mime !== '' ? $mime : 'application/octet-stream'));
         header('Content-Length: ' . (string) filesize($path));
         $disposition = $inline ? 'inline' : 'attachment';
-        header(sprintf('Content-Disposition: %s; filename="%s"', $disposition, rawurlencode($name)));
+        $fallback = preg_replace('/[^\x20-\x7E]/', '_', $name) ?: 'file';
+        $fallback = str_replace(['"', '\\'], '_', $fallback);
+        header(sprintf(
+            'Content-Disposition: %s; filename="%s"; filename*=UTF-8\'\'%s',
+            $disposition,
+            $fallback,
+            rawurlencode($name)
+        ));
         header('X-Content-Type-Options: nosniff');
         readfile($path);
         exit;

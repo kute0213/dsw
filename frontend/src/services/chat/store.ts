@@ -1265,27 +1265,18 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
 }
 
 /**
- * 撤销某一轮对话：删除该轮提问、回答以及之后的全部消息，并同步到服务端。
- * 生成中或正在导入时不允许操作；先补齐全部分页，避免保存时被服务端合并回旧消息。
- */
-/**
  * 撤销某一轮对话：可传入该轮的用户提问或回答，删除该轮及之后的全部消息。
- * 生成中或正在导入时不允许操作；先补齐全部分页，避免保存时被服务端合并回旧消息。
+ *
+ * 删除动作由服务端在单个事务内完成（按可见路径清理后续消息与派生分支），
+ * 前端不再需要先补齐全部分页，因此不会出现滚动抽搐，也不会因为
+ * 「本地只有部分消息」而被服务端合并回旧内容导致撤销失败。
  */
 export const undoRound = async (sessionId: string, messageId: string): Promise<boolean> => {
   if (get().importingHistory || deletingSessions.has(sessionId)) {
     return false
   }
-  if (!getSession(sessionId) || getStreamController(sessionId)) {
-    return false
-  }
-  let guard = 0
-  while (get().messagePages[sessionId]?.hasMore && guard < 50) {
-    guard += 1
-    await loadOlderMessages(sessionId)
-  }
   const session = getSession(sessionId)
-  if (!session) {
+  if (!session || getStreamController(sessionId)) {
     return false
   }
   const path = getVisibleMessages(session)
@@ -1298,11 +1289,22 @@ export const undoRound = async (sessionId: string, messageId: string): Promise<b
   if (!question || question.role !== 'user') {
     return false
   }
-  updateSession(sessionId, (current) => ({
-    ...truncateFrom(current, question.id),
-    updatedAt: Date.now(),
-  }))
-  persist(sessionId)
+  let result: db.TruncateResult
+  try {
+    result = await db.truncateSession(sessionId, question.id, question.seq)
+  } catch (error) {
+    db.reportStorageError('truncate session')(error)
+    return false
+  }
+  // 服务端已删除；本地按同一规则裁剪，保证界面与库内一致
+  updateSession(sessionId, (current) => {
+    const truncated = truncateFrom(current, question.id)
+    return {
+      ...truncated,
+      rootMessageId: result.rootMessageId ?? truncated.rootMessageId ?? null,
+      updatedAt: Math.max(truncated.updatedAt, result.updatedAt || 0),
+    }
+  })
   return true
 }
 

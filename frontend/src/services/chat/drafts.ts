@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { TranslationMessage } from '../../i18n/index.js'
-import { createId } from '../../utils/id.js'
+import { nextSnowflakeId } from '../ids.js'
 import {
   cancelUpload,
   isImage,
@@ -67,13 +67,19 @@ export const addDraftFiles = (
   if (error) {
     return error
   }
-  const added = files.map(
-    (file): DraftAttachment => ({
-      id: createId(),
-      file,
-      isImage: isImage(resolveMimeType(file)),
-    })
-  )
+  let added: DraftAttachment[]
+  try {
+    // 附件与服务端物理文件名共用雪花 ID，原始文件名只随请求头发给服务端
+    added = files.map(
+      (file): DraftAttachment => ({
+        id: nextSnowflakeId(),
+        file,
+        isImage: isImage(resolveMimeType(file)),
+      })
+    )
+  } catch {
+    return { key: 'uploadFileStatusFailed' }
+  }
   updateDraft(sessionId, (draft) => ({ ...draft, attachments: [...draft.attachments, ...added] }))
   added.forEach(upload)
   return null

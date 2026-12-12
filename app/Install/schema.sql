@@ -42,12 +42,38 @@ CREATE TABLE IF NOT EXISTS sessions (
     input_tokens BIGINT NOT NULL DEFAULT 0,
     output_tokens BIGINT NOT NULL DEFAULT 0,
     pinned TINYINT NOT NULL DEFAULT 0,
-    data LONGTEXT NOT NULL,
     created_ms BIGINT NOT NULL,
     updated_ms BIGINT NOT NULL,
     PRIMARY KEY (id),
     KEY idx_sessions_user (user_id, pinned, updated_ms),
     KEY idx_sessions_created (created_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 会话消息按行存储：seq 是会话内递增序列，负责分页与排序；分支关系用 parent_id / selected_child_id 表达
+CREATE TABLE IF NOT EXISTS messages (
+    session_id BIGINT UNSIGNED NOT NULL,
+    seq INT UNSIGNED NOT NULL,
+    id BIGINT UNSIGNED NOT NULL,
+    parent_id BIGINT UNSIGNED NULL,
+    selected_child_id BIGINT UNSIGNED NULL,
+    role VARCHAR(16) NOT NULL DEFAULT '',
+    status VARCHAR(16) NOT NULL DEFAULT '',
+    input_tokens BIGINT NOT NULL DEFAULT 0,
+    output_tokens BIGINT NOT NULL DEFAULT 0,
+    created_ms BIGINT NOT NULL DEFAULT 0,
+    payload LONGTEXT NOT NULL,
+    PRIMARY KEY (session_id, seq),
+    UNIQUE KEY uk_messages_id (id),
+    KEY idx_messages_parent (session_id, parent_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 消息引用的附件：用于会话附件引用与孤儿文件清理
+CREATE TABLE IF NOT EXISTS message_files (
+    session_id BIGINT UNSIGNED NOT NULL,
+    seq INT UNSIGNED NOT NULL,
+    file_id VARCHAR(64) NOT NULL,
+    PRIMARY KEY (session_id, seq, file_id),
+    KEY idx_message_files_file (session_id, file_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 已删除会话的用量归档：保证账号 Token 总量包含被删除的会话

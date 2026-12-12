@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f9fafb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151517" media="(prefers-color-scheme: dark)">
+<title>无法连接服务器 · DSW</title>
+<!--
+  客户端在「连不上服务端」时展示的静态页。
+  这里不依赖任何外部资源（样式、字体、脚本全部内联），也不设置任何状态码，
+  不是服务端错误页、不是维护公告；服务端自身的错误页仍由 app/Views/404.html 等输出。
+-->
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f9fafb;
+    --text: #0f1115;
+    --text-2: #61666b;
+    --text-3: #81858c;
+    --line: rgba(0, 0, 0, 0.1);
+    --line-soft: rgba(0, 0, 0, 0.04);
+    --hover: rgba(38, 49, 72, 0.06);
+    --brand: #3964fe;
+    --brand-hover: #5686fe;
+    --danger: #ec1313;
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    color-scheme: light dark;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151517;
+      --bg-soft: #1b1b1c;
+      --text: #f9fafb;
+      --text-2: #cfd3d6;
+      --text-3: #adb2b8;
+      --line: rgba(255, 255, 255, 0.12);
+      --line-soft: rgba(255, 255, 255, 0.06);
+      --hover: rgba(255, 255, 255, 0.08);
+      --brand: #5686fe;
+      --brand-hover: #3964fe;
+      --danger: #f25a5a;
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .top { padding: 28px 40px; }
+
+  .brand {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .main {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 24px 64px;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  .glow {
+    position: absolute;
+    width: min(560px, 90vw);
+    height: min(560px, 90vw);
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(57, 100, 254, 0.16), rgba(57, 100, 254, 0) 68%);
+    filter: blur(8px);
+    pointer-events: none;
+  }
+
+  .mark {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    margin-bottom: 22px;
+    border: 1px solid var(--line-soft);
+    border-radius: 22px;
+    background: var(--bg-soft);
+    color: var(--brand);
+  }
+
+  .mark svg { width: 34px; height: 34px; }
+
+  h1 {
+    position: relative;
+    margin: 0;
+    font-size: clamp(20px, 3vw, 26px);
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .desc {
+    position: relative;
+    max-width: 460px;
+    margin: 12px 0 0;
+    color: var(--text-2);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .hint {
+    position: relative;
+    max-width: 460px;
+    margin: 10px 0 0;
+    color: var(--text-3);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+
+  .actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 30px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 20px;
+    border: 1px solid var(--line);
+    border-radius: 4096px;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background var(--ease) 0.2s, border-color var(--ease) 0.2s, color var(--ease) 0.2s;
+  }
+
+  .btn:hover { background: var(--hover); }
+
+  .btn.primary {
+    border-color: transparent;
+    background: var(--brand);
+    color: #ffffff;
+  }
+
+  .btn.primary:hover { background: var(--brand-hover); }
+
+  .foot {
+    position: relative;
+    margin-top: 26px;
+    color: var(--text-3);
+    font-size: 12px;
+  }
+
+  @media (max-width: 480px) {
+    .top { padding: 22px 20px; }
+    .main { padding-bottom: 48px; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mark, h1, .desc, .hint, .actions {
+      animation: rise 0.2s var(--ease) both;
+    }
+    h1 { animation-delay: 0.05s; }
+    .desc { animation-delay: 0.1s; }
+    .hint { animation-delay: 0.13s; }
+    .actions { animation-delay: 0.15s; }
+
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">DSW</a>
+</header>
+<main class="main">
+  <div class="glow" aria-hidden="true"></div>
+  <div class="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 12h4l2.5-6 3 12 2.5-6h6" />
+    </svg>
+  </div>
+  <h1>连不上服务器</h1>
+  <p class="desc">客户端暂时联系不上服务端，可能是网络中断、代理异常，或服务正在重启。</p>
+  <p class="hint">请确认网络可用后重试；如果一直无法连接，请稍后再打开客户端。</p>
+  <div class="actions">
+    <button class="btn primary" type="button" id="retry">重新连接</button>
+  </div>
+  <p class="foot" id="foot"></p>
+</main>
+<script>
+  (function () {
+    var retry = document.getElementById('retry')
+    var foot = document.getElementById('foot')
+    if (retry) {
+      retry.addEventListener('click', function () {
+        retry.disabled = true
+        if (foot) {
+          foot.textContent = '正在重试…'
+        }
+        location.reload()
+      })
+    }
+    // 离线时明确提示，避免用户反复手动重试
+    window.addEventListener('offline', function () {
+      if (foot) {
+        foot.textContent = '当前设备处于离线状态，请先恢复网络。'
+      }
+    })
+  })()
+</script>
+</body>
+</html>

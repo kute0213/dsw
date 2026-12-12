@@ -110,6 +110,7 @@ $router->delete('/api/shares/{token}', [ShareController::class, 'revoke']);
 $router->get('/api/share/{token}', [ShareController::class, 'show']);
 $router->post('/api/share/{token}/fork', [ShareController::class, 'fork']);
 $router->put('/api/sessions/{id}', [SessionController::class, 'save']);
+$router->post('/api/sessions/{id}/truncate', [SessionController::class, 'truncate']);
 $router->patch('/api/sessions/{id}', [SessionController::class, 'rename']);
 $router->delete('/api/sessions/{id}', [SessionController::class, 'delete']);
 

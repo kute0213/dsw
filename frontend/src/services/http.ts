@@ -49,22 +49,7 @@ export const setUnauthorizedHandler = (handler: () => void) => {
   unauthorizedHandler = handler
 }
 
-/**
- * 部分服务器（如未配置伪静态的 Nginx）会把 /api/* 直接当作静态路径返回 404。
- * 首次遇到时改用入口查询参数重试，并在本次页面内沿用。
- */
-const isApiPath = (url: string) => url.startsWith('/api/')
-/** 查询参数必须留在查询串里，不能编进 _r，否则服务端会把 ?limit=... 当成路径的一部分。 */
-const queryRouteUrl = (url: string) => {
-  const index = url.indexOf('?')
-  const path = index === -1 ? url : url.slice(0, index)
-  const query = index === -1 ? '' : url.slice(index + 1)
-  return `/index.php?_r=${encodeURIComponent(path)}${query ? `&${query}` : ''}`
-}
-const isHtmlResponse = (response: Response) =>
-  (response.headers.get('Content-Type') ?? '').includes('text/html')
-let queryRoute = false
-
+/** 所有业务请求都走真实路径（/api/...）；服务器必须配置伪静态，不再有查询串兜底。 */
 const readErrorResponse = async (
   response: Response,
   kind: 'http' | 'protocol' = 'http'
@@ -108,18 +93,7 @@ export const request = async (url: string, init: RequestInit = {}): Promise<Resp
     headers.set('X-CSRF-Token', csrfToken)
   }
   const options: RequestInit = { ...init, headers, credentials: 'same-origin' }
-  let response = await send(queryRoute && isApiPath(url) ? queryRouteUrl(url) : url, options)
-  if (
-    !queryRoute &&
-    isApiPath(url) &&
-    (response.status === 404 || (response.ok && isHtmlResponse(response)))
-  ) {
-    void response.body?.cancel()
-    response = await send(queryRouteUrl(url), options)
-    if (response.ok && !isHtmlResponse(response)) {
-      queryRoute = true
-    }
-  }
+  const response = await send(url, options)
   if (!response.ok) {
     if (response.status === 401) {
       unauthorizedHandler?.()
@@ -195,31 +169,14 @@ const sendForm = (
   })
 
 /**
- * multipart 上传并解析 JSON：与 request 一致支持 `/index.php?_r=` 回退，
- * 同时通过 XHR 上报浏览器到服务端的上传百分比。
+ * multipart 上传并解析 JSON，同时通过 XHR 上报浏览器到服务端的上传百分比。
  */
 export const uploadForm = async <T>(
   url: string,
   form: FormData,
   options: { signal?: AbortSignal; onProgress?: (percent: number) => void } = {}
 ): Promise<T> => {
-  const target = queryRoute && isApiPath(url) ? queryRouteUrl(url) : url
-  let result = await sendForm(target, form, options.onProgress, options.signal)
-  if (
-    !queryRoute &&
-    isApiPath(url) &&
-    (result.status === 404 ||
-      (result.status >= 200 && result.status < 300 && result.contentType.includes('text/html')))
-  ) {
-    result = await sendForm(queryRouteUrl(url), form, options.onProgress, options.signal)
-    if (
-      result.status >= 200 &&
-      result.status < 300 &&
-      !result.contentType.includes('text/html')
-    ) {
-      queryRoute = true
-    }
-  }
+  const result = await sendForm(url, form, options.onProgress, options.signal)
   if (result.status < 200 || result.status >= 300) {
     if (result.status === 401) {
       unauthorizedHandler?.()
