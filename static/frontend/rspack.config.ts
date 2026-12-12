@@ -16,12 +16,12 @@ const cssLoader = {
   options: { targets },
 }
 
-/** 构建产物直接输出到 PHP 项目根目录，与接口同源部署 */
+/** 构建产物输出到站点根目录（static/frontend 的上两级），与接口同源部署 */
 export const createConfig = (): Configuration => ({
   mode: dev ? 'development' : 'production',
   entry: './src/main.tsx',
   output: {
-    path: path.resolve(root, '..'),
+    path: path.resolve(root, '../..'),
     publicPath: '/',
     filename: 'static/js/[name].[contenthash:8].js',
     chunkFilename: 'static/js/async/[name].[contenthash:8].js',

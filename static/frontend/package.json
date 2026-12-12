@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
-    "build": "node -e \"const fs=require('fs');['../static/css','../static/js','../static/media'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\" && NODE_ENV=production rspack build -c rspack.config.ts",
+    "build": "node -e \"const fs=require('fs');['../css','../js','../media'].forEach(d=>fs.rmSync(d,{recursive:true,force:true}))\" && NODE_ENV=production rspack build -c rspack.config.ts",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts",
     "format": "oxfmt --write ."

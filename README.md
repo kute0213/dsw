@@ -44,12 +44,12 @@
 
 ## 目录结构
 
-顶层只有「入口文件 + 六个职责单一的目录」：配置在 `uploads/config`（安装生成）、数据库结构在 `app/Install/schema.sql`、前端源码在 `frontend`、构建产物在 `static`，不再有独立的 `config/`、`database/`、`admin/`、`install/` 目录。
+顶层只有「入口文件 + 四个职责单一的目录」：`app/`（后端）、`static/`（前端源码 + 静态资源与构建产物）、`docs/`（文档 + 部署示例）、`uploads/`（运行期数据）。配置在 `uploads/config`（安装生成）、数据库结构在 `app/Install/schema.sql`、前端工程在 `static/frontend`，不再有独立的 `config/`、`database/`、`admin/`、`install/`、`frontend/`、`scripts/` 目录。
 
 ```text
 .
 ├── index.php              # 唯一 PHP 入口：首页输出 + API 路由 + 安装/文档/后台/404 分发
-├── index.html             # 前端构建产物（由 frontend 构建生成，勿手改）
+├── index.html             # 前端构建产物（由 static/frontend 构建生成，勿手改）
 ├── .htaccess              # Apache 重写与安全规则（唯一保留在根目录的运行期文件）
 ├── .gitignore             # 运行期数据、依赖与临时归档的忽略规则
 ├── LICENSE                # MIT 许可
@@ -62,16 +62,18 @@
 │   ├── Install/           # 安装向导 install.php + 建表脚本 schema.sql（数据库结构的唯一来源）
 │   ├── lang/              # 站点文案（zh-CN.php / en-US.php）
 │   └── Dev/               # PHP 内置服务器开发路由
-├── frontend/              # 前端源码（React + TypeScript，独立构建）
-├── static/                # 对外静态资源
-│   ├── css/ js/ media/    # 前端构建产物
+├── static/                # 站点静态资源（对外）；frontend 子目录仅用于源码，Web 层禁止访问
+│   ├── frontend/          # 前端工程：package.json、rspack.config.ts、tsconfig.json、src/
+│   ├── css/ js/ media/    # 前端构建产物（由 static/frontend 构建输出）
 │   └── site/              # 手写站点资源：ui.css（公共设计令牌）、admin.css / admin.js、图标、字体
-├── docs/                  # 文档（纯 Markdown，不含任何 PHP 文件）
-├── scripts/               # 部署与运维（不参与运行，Web 层禁止访问）
-│   ├── nginx-vhost.conf   # Nginx 站点示例（伪静态、PHP 转发、缓存与安全规则）
-│   ├── user.ini           # PHP 上传 / 超时限制示例（需要时复制到站点根目录）
-│   ├── cleanup-legacy.sh  # 清理旧版本遗留在根目录的 database/ admin/ install/ config/
-│   └── offline.html       # 客户端连不上服务端时展示的静态页（样式内联、无状态码）
+├── docs/                  # 文档与部署文件
+│   ├── README.md          # 文档索引
+│   ├── 开发规范 / CHANGELOG / 用户协议 / 隐私政策（均含 .en.md）
+│   └── deploy/            # 部署与运维（Web 层禁止访问，PHP 不得引用）
+│       ├── nginx-vhost.conf   # Nginx 站点示例（伪静态、PHP 转发、缓存与安全规则）
+│       ├── user.ini           # PHP 上传 / 超时限制示例（需要时复制到站点根目录）
+│       ├── cleanup-legacy.sh  # 清理旧版本遗留在根目录的 database/ admin/ install/ config/ frontend/ scripts/
+│       └── offline.html       # 客户端连不上服务端时展示的静态页（样式内联、无状态码）
 └── uploads/               # 运行期数据（不入库，需整目录可写）
     ├── config/            # config.php、installed.lock、schema.version：安装与升级生成
     ├── logs/              # 应用日志
@@ -90,12 +92,12 @@
 | API 路由表 | 根目录 `index.php` |
 | 后端业务逻辑 | `app/Controllers`（接口）、`app/Services`（领域）、`app/Support`（基础设施） |
 | 管理后台 | `app/Admin`（逻辑）+ `static/site/admin.css` / `admin.js`（样式与交互） |
-| 前端页面与组件 | `frontend/src` |
+| 前端页面与组件 | `static/frontend/src` |
 | 前端构建产物 | `static/css`、`static/js`、`static/media`、根目录 `index.html` |
-| 部署配置与运维脚本 | `scripts/` |
+| 部署配置与运维脚本 | `docs/deploy/` |
 | 文档 | `docs/`（索引见 `docs/README.md`） |
 
-> 结构与通信约定：前端只有一个 React 应用，所有动态数据统一通过 `/api/*` 的 JSON 接口读写；后端只有一个 `index.php` 主入口，管理后台作为 `app/Admin` 模块挂在 `/admin/`，页面间切换使用局部 HTML 片段（`X-Admin-Partial: 1`）。`scripts/` 只放部署示例与运维脚本，**任何 PHP 代码都不得引用**，并在 Web 层禁止直接访问。
+> 结构与通信约定：前端只有一个 React 应用，所有动态数据统一通过 `/api/*` 的 JSON 接口读写；后端只有一个 `index.php` 主入口，管理后台作为 `app/Admin` 模块挂在 `/admin/`，页面间切换使用局部 HTML 片段（`X-Admin-Partial: 1`）。`static/frontend/`（前端源码）与 `docs/deploy/`（部署文件）都不对外提供访问，**任何 PHP 代码都不得引用**。
 
 ## 环境要求
 
@@ -105,16 +107,16 @@
 
 ## 安装
 
-1. 将网站根目录指向本项目根目录（包含 `index.php` 的那一层，不是 `frontend/`）。
-   - 若面板提供“运行目录”选项，留空或填 `/`，**不要**设为 `/public`、`/frontend` 等子目录。
+1. 将网站根目录指向本项目根目录（包含 `index.php` 的那一层，不是 `static/frontend/`）。
+   - 若面板提供“运行目录”选项，留空或填 `/`，**不要**设为 `/public`、`/static/frontend` 等子目录。
    - 前端产物与接口都使用 `/static`、`/api` 等根路径，因此必须部署在域名根目录；如需部署到子目录，需同步修改前端 `publicPath` 与接口前缀。
 2. 确保 `uploads/` 可写（安装向导会自动创建 `uploads/config/` 等子目录）。
 3. 浏览器访问 `/install`（或 `/install/`），填写 MySQL 地址、库名、账号密码，创建管理员账号。
    - 安装程序会自动建库、建表、生成 `uploads/config/config.php` 与 `uploads/config/installed.lock`。
    - 若数据库已存在同名库，请确认使用空库或备份后继续。
 4. 安装完成后访问 `/` 即可直接进入聊天；未登录时发送消息会引导在设置中登录 / 注册。管理员访问 `/admin/` 登录后台。
-5. 导入历史、上传大附件需要更高的 PHP 限制：根目录已不放置 `.user.ini`，示例在 `scripts/user.ini`（复制为站点根目录的 `.user.ini` 即生效）；使用 `scripts/nginx-vhost.conf` 时已通过 `fastcgi_param PHP_VALUE` 设置 512M / 900s，面板站点请在「PHP 配置」中同步，Nginx 还需 `client_max_body_size 512m;`。管理后台上传软件安装包时，超过 1MB 的文件会自动切成 1MB 分片上传再合并，因此即使服务器仍保持默认的 `post_max_size` / `upload_max_filesize` 也能上传大安装包。
-6. 从旧版本升级：先执行 `sh scripts/cleanup-legacy.sh`，删除根目录遗留的 `database/`、`admin/`、`install/`、`config/` 与 `.user.ini`；最新版本的对应功能都已收进 `app/`。
+5. 导入历史、上传大附件需要更高的 PHP 限制：根目录已不放置 `.user.ini`，示例在 `docs/deploy/user.ini`（复制为站点根目录的 `.user.ini` 即生效）；使用 `docs/deploy/nginx-vhost.conf` 时已通过 `fastcgi_param PHP_VALUE` 设置 512M / 900s，面板站点请在「PHP 配置」中同步，Nginx 还需 `client_max_body_size 512m;`。管理后台上传软件安装包时，超过 1MB 的文件会自动切成 1MB 分片上传再合并，因此即使服务器仍保持默认的 `post_max_size` / `upload_max_filesize` 也能上传大安装包。
+6. 从旧版本升级：先执行 `sh docs/deploy/cleanup-legacy.sh`，删除根目录遗留的 `database/`、`admin/`、`install/`、`config/` 与 `.user.ini`；最新版本的对应功能都已收进 `app/`。
 7. 已安装站点升级：**只需在浏览器访问一次 `/install`（或 `/install.php`）**，页面会自动执行数据库结构升级并显示结果（当前结构版本写在 `uploads/config/schema.version`）。升级内容包括：
    - 新建 `messages` / `message_files` 表，把 `sessions.data` 里的会话 JSON 拆成行存储（消息 ID 由旧 UUID 重新分配为雪花 ID，并按会话内顺序写入 `seq`）；
    - 旧附件（UUID 命名的物理文件）改名为雪花 ID，并同步 `files` / `session_files` / `staging_files` 里的引用；
@@ -126,7 +128,7 @@
 ## 前端构建
 
 ```bash
-cd frontend
+cd static/frontend
 pnpm install
 pnpm build
 ```
@@ -140,7 +142,7 @@ pnpm build
 php -S 127.0.0.1:8080 app/Dev/router.php
 
 # 终端 2：前端热更新，/api 与 /admin 自动代理到 8080
-cd frontend && pnpm dev
+cd static/frontend && pnpm dev
 ```
 
 ## API Key 与安全说明
@@ -206,7 +208,14 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     # ---------- 内部目录与隐藏文件禁止访问 ----------
-    location ~ ^/(app|uploads|frontend|scripts)(/|$) {
+    location ~ ^/(app|uploads)(/|$) {
+        deny all;
+    }
+    # 前端源码在 static/frontend，部署文件在 docs/deploy
+    location ^~ /static/frontend/ {
+        deny all;
+    }
+    location ^~ /docs/deploy/ {
         deny all;
     }
     location ~ /\.(?!well-known) {
@@ -289,11 +298,11 @@ server {
 }
 ```
 
-> Nginx 环境无需 `.htaccess`；根目录不再放 `.user.ini`，上传与超时限制由上方 `fastcgi_param PHP_VALUE` 与 `client_max_body_size` 覆盖（其它环境可复制 `scripts/user.ini` 到根目录）。若使用子目录部署，需要同步修改前端 `publicPath` 与接口前缀。
+> Nginx 环境无需 `.htaccess`；根目录不再放 `.user.ini`，上传与超时限制由上方 `fastcgi_param PHP_VALUE` 与 `client_max_body_size` 覆盖（其它环境可复制 `docs/deploy/user.ini` 到根目录）。若使用子目录部署，需要同步修改前端 `publicPath` 与接口前缀。
 
 ### Nginx 虚拟主机版（宝塔 / aaPanel / cPanel 等面板）
 
-无法编辑完整 vhost、只能在面板里填写「伪静态」时，直接使用 [scripts/nginx-vhost.conf](scripts/nginx-vhost.conf)：
+无法编辑完整 vhost、只能在面板里填写「伪静态」时，直接使用 [docs/deploy/nginx-vhost.conf](docs/deploy/nginx-vhost.conf)：
 
 - **一、伪静态规则**：整段粘贴到面板「伪静态 / 重写」输入框，已包含路由回退、内部目录防护、静态缓存与上传超时；
 - **二、完整 server 块**：适用于可自行编辑站点配置的环境，SSL 由面板接管时用 HTTP 版即可；
@@ -302,7 +311,7 @@ server {
 
 ## 访问全站 404 排查
 
-1. **站点根目录 / 运行目录**：根目录必须是含 `index.php` 的项目根；面板的“运行目录”留空或 `/`。指向 `frontend/`、`public/` 会导致所有页面 404。
+1. **站点根目录 / 运行目录**：根目录必须是含 `index.php` 的项目根；面板的“运行目录”留空或 `/`。指向 `static/frontend/`、`public/` 会导致所有页面 404。
 2. **默认首页顺序**：`/` 必须由 `index.php` 输出（PHP 会注入站点信息）。Apache 已由 `.htaccess` 的 `DirectoryIndex index.php index.html` 处理；Nginx 必须配置 `index index.php index.html;`，否则 `/` 会直接返回未经注入的 `index.html`。
 3. **Apache 重写**：启用 `mod_rewrite`，并允许 `.htaccess`（`AllowOverride All`）；否则 `/api/*`、无扩展名的前端路由会 404。
 4. **Nginx 重写**：`location /` 必须有 `try_files $uri $uri/ /index.php$is_args$args;`。
@@ -321,7 +330,7 @@ server {
 
 服务端错误页（404 等）位于 `app/Views/404.html`，由 `index.php` 统一输出，与安装向导共用 `static/site/ui.css` 的设计令牌；管理后台在此之上加载 `static/site/admin.css`，配色、控件、圆角与动画保持一致。Apache 通过 `.htaccess` 的 `ErrorDocument 404 /404` 生效；Nginx 使用上文配置中的 `error_page 404 /404;`（`location = /404` 再交给 `index.php`）；开发用的 `app/Dev/router.php` 会把缺失路径交给 `index.php` 处理。
 
-客户端「连不上服务端」时使用的静态页在 `scripts/offline.html`：它不依赖任何外部资源（样式与脚本全部内联）、不设置任何状态码，只用于客户端网络异常 / 服务不可达时自行展示，服务端错误页仍以上述页面为准。
+客户端「连不上服务端」时使用的静态页在 `docs/deploy/offline.html`：它不依赖任何外部资源（样式与脚本全部内联）、不设置任何状态码，只用于客户端网络异常 / 服务不可达时自行展示，服务端错误页仍以上述页面为准。
 
 ## 文档
 
@@ -350,7 +359,7 @@ server {
 find app -name '*.php' -print0 | xargs -0 -n1 php -l
 
 # 前端类型检查与构建
-cd frontend && pnpm run type && pnpm run build
+cd static/frontend && pnpm run type && pnpm run build
 ```
 
 ## 数据表

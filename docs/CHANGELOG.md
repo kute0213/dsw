@@ -1,5 +1,13 @@
 # 更新日志
 
+## 2026-12-12（目录再收敛：前端并入 static、脚本并入 docs/deploy）
+
+- `frontend/` 合并进 `static/frontend/`：前端工程（`src/`、`package.json`、`pnpm-lock.yaml`、`rspack.config.ts`、`tsconfig.json`）整体迁入，构建产物仍输出到项目根目录 `index.html` 与 `static/css|js|media`，接口与部署方式不变。
+- `scripts/` 并入 `docs/deploy/`：`nginx-vhost.conf`、`user.ini`、`cleanup-legacy.sh`、`offline.html` 全部迁移；`docs/README.md` 新增「部署文件」分类，`docs/deploy/` 在 Web 层禁止访问。
+- 顶层只剩「入口文件 + 四个目录」：`app/`、`static/`（前端源码 + 静态资源与构建产物）、`docs/`（文档 + 部署文件）、`uploads/`（运行期数据）。
+- 同步适配：rspack 输出路径（`../..`）、`pnpm build` 清理路径、`.gitignore`（node_modules / `.rspack-cache`）、Apache `.htaccess` 与 Nginx 示例对 `static/frontend`、`docs/deploy` 的访问拦截、`cleanup-legacy.sh` 的根目录推导与待清理目录（新增旧版 `frontend/`、`scripts/`）、首页「前端资源未构建」提示文案。
+- README、`docs/README.en.md`、开发规范（中英文）、文档索引同步更新命令与路径。
+
 ## 2026-12-12（项目结构收敛）
 
 - 目录职责固定并与文档对齐：顶层只有入口文件与 `app/`、`frontend/`、`static/`、`docs/`、`scripts/`、`uploads/` 六个目录。配置在 `uploads/config/config.php`、数据库结构在 `app/Install/schema.sql`、后台在 `app/Admin/`、安装向导在 `app/Install/`、前端源码在 `frontend/`、构建产物在 `static/`，不再存在独立的 `config/`、`database/`、`admin/`、`install/` 目录。

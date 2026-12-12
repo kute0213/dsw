@@ -53,6 +53,8 @@ RewriteRule ^ - [R=404,L]
 # SPA 回退：由 PHP 注入站点信息后输出
 RewriteRule ^ index.php [L]
 
-# 内部目录与杂物禁止访问
-RedirectMatch 403 ^/(app|uploads|frontend|scripts)(/|$)
+# 内部目录与部署文件禁止访问（前端源码在 static/frontend，部署文件在 docs/deploy）
+RedirectMatch 403 ^/(app|uploads)(/|$)
+RedirectMatch 403 ^/static/frontend(/|$)
+RedirectMatch 403 ^/docs/deploy(/|$)
 RedirectMatch 403 ^/\.(git|gitignore)

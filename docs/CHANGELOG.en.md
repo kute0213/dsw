@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-12 (further consolidation: front end into static, scripts into docs/deploy)
+
+- `frontend/` moved into `static/frontend/`: the whole front-end project (`src/`, `package.json`, `pnpm-lock.yaml`, `rspack.config.ts`, `tsconfig.json`) now lives there, while the build still writes `index.html` at the project root plus `static/css|js|media`, so the API and deployment stay unchanged.
+- `scripts/` moved into `docs/deploy/`: `nginx-vhost.conf`, `user.ini`, `cleanup-legacy.sh`, and `offline.html` all moved; `docs/README.md` gained a "deployment files" section and `docs/deploy/` is blocked from web access.
+- The top level is now entry files plus four directories: `app/`, `static/` (front-end source plus static assets and build output), `docs/` (documentation and deployment files), and `uploads/` (runtime data).
+- Updated everywhere it matters: the rspack output path (`../..`), the `pnpm build` clean paths, `.gitignore` (node_modules / `.rspack-cache`), Apache `.htaccess` and the Nginx sample deny rules for `static/frontend` and `docs/deploy`, the `cleanup-legacy.sh` root detection and legacy directory list (now also removes old `frontend/` and `scripts/`), and the "front end not built" message on the home page.
+- README, `docs/README.en.md`, both development guidelines, and the documentation index were updated with the new commands and paths.
+
 ## 2026-12-12 (project structure consolidation)
 
 - Directory responsibilities are now fixed and documented: the top level holds only entry files plus `app/`, `frontend/`, `static/`, `docs/`, `scripts/`, and `uploads/`. Configuration lives in `uploads/config/config.php`, the schema in `app/Install/schema.sql`, the admin console in `app/Admin/`, the installer in `app/Install/`, front-end source in `frontend/`, and build output in `static/`. Standalone `config/`, `database/`, `admin/`, and `install/` directories no longer exist.

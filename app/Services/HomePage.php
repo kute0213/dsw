@@ -25,7 +25,7 @@ final class HomePage
     {
         $file = dirname(__DIR__, 2) . '/index.html';
         if (!is_file($file)) {
-            throw new \RuntimeException('前端资源未构建，请先在 frontend 目录执行 pnpm build');
+            throw new \RuntimeException('前端资源未构建，请先在 static/frontend 目录执行 pnpm build');
         }
         $html = (string) file_get_contents($file);
         $site = SiteSettings::publicInfo();

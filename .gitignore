@@ -6,8 +6,8 @@
 !/uploads/.gitkeep
 
 # 前端依赖与构建缓存
-/frontend/node_modules/
-/frontend/.rspack-cache/
+/static/frontend/node_modules/
+/static/frontend/.rspack-cache/
 /.pnpm-store/
 
 # 临时归档与分享产物
